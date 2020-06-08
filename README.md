@@ -6,7 +6,7 @@ A bioinformatics software pipeline to characterize microRNA and microRNA-offset 
 Installation
 ============
 
-MiR&moRe2 runs on Linux platforms (tested on Ubuntu 16.04 LTS). It requires Python3, R, Java and Perl to be installed in your workstation. Other tools will be installed during miR&moRe2 installation.  
+MiR&moRe2 runs on Linux platforms (tested on Ubuntu 16.04 LTS and 18.04 LTS). It requires Python3, R, Java and Perl to be installed in your workstation. Other tools will be installed during miR&moRe2 installation.  
 N.B: to install some dependency program you need the required tools in your system, f.i. 'make' and a C compiler.  
 In a fresh install Ubuntu Server 16.04 LTS you might need to install Java and the following packages:  
 
