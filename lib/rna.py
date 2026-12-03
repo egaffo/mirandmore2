@@ -4,7 +4,6 @@ import pdb
 import os
 #import cPickle as pickle
 import pickle
-from Bio import pairwise2
 #import stream
 from functools import partial
 import re

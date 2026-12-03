@@ -205,7 +205,7 @@ class Processor2():
                   str(self.MIN_COUNT), 'reads', 
                   file = out)
             print(self.read_tag_filter['passed'], 
-                  '\treads kept because their sequence was represented by <', 
+                  '\treads kept because their sequence was represented by >=',
                   str(self.MIN_COUNT), 'reads, of these', 
                   file = out)
 
@@ -215,7 +215,7 @@ class Processor2():
                   'genomic loci outside miRNA precursors',
                   file = out)
             print(str(sum(self.genomic_filter_dist.values())), 
-                  '\treads kept because aligned in >', 
+                  '\treads kept because aligned in <=',
                   str(self.GENMULTI_THR), 
                   'genomic loci outside miRNA precursors',
                   file = out)
