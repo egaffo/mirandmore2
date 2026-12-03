@@ -61,7 +61,7 @@ if not env['ANNOTATION'] == '':
     gene_intersect_cmd = 'zcat ${SOURCES[0]} | '\
                          'samtools view -SbuhF 4 $( -@ $CPUS $) - | '\
                          'bedtools bamtobed -i - | '\
-                         'sort -k1,1 -k2,2n $( --parallel=$CPUS $) | '\
+                         'LC_ALL=C sort -k1,1 -k2,2n $( --parallel=$CPUS $) | '\
                          'bedtools coverage -sorted -a ${SOURCES[1]} -b stdin '\
                          '> $TARGET'
 

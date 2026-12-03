@@ -282,7 +282,8 @@ for sample in sorted(samples.keys()):
     env_filter['READS'] = trimmed[0]
     env_filter['SAMPLE'] = sample
     env_filter['LONG_READS_FILE'] = ''
-    if env['TRIMMER'] == 'fastxtoolkit':
+    if env['TRIMMER'] == 'fastxtoolkit' or env['NOADAPTER']:
+        ## no trimmer saved the too long reads: let the filter save them
         env_filter['LONG_READS_FILE'] = sample + "_length_discarded_reads.fq.gz" 
     filtered = SConscript(os.path.join(filter_dir, mirandmore_filter),
                           variant_dir = filter_dir, 
@@ -294,7 +295,8 @@ for sample in sorted(samples.keys()):
     Clean('.', filter_dir)
     
     if env['TRIMMER'] == 'fastxtoolkit' or env['NOADAPTER']:
-        results[sample]['length_discarded'] = filtered[0]
+        ## filtered[0] are the reads that passed the filters
+        results[sample]['length_discarded'] = filtered[2]
     else:
         results[sample]['length_discarded'] = trimmed[2]
     
@@ -432,6 +434,17 @@ bowtie_indexes.append(genome_bowtie_index)
 
 Clean('.', ext_hairpins_index_dir)
 
+## Gene annotation for the non-miRNA reads, sorted as the alignments are
+## sorted in non_mirnas.py (bedtools coverage -sorted fails on the usual
+## GTF chromosome order chr1, chr2, ..., chr10)
+sorted_gene_annotation = env['GENE_ANNOTATION']
+if env['NON_MIRNAS'] and env['GENE_ANNOTATION'] != '':
+    sorted_gene_annotation = env.Command(os.path.join(mirandmore_dbs_dir,
+                                                      'gene_annotation.sorted.gtf'),
+                                         env['GENE_ANNOTATION'],
+                                         "grep -v '^#' $SOURCE | "\
+                                         "LC_ALL=C sort -k1,1 -k4,4n > $TARGET")[0]
+
 ## QUANTIFY MIRNA EXPRESSION FOR EACH SAMPLE
 ## Table of all the small RNAs (known miRs, moRs, loops, new sister miRs)
 ## found in any sample: each sample's reads are assigned to this common
@@ -478,7 +491,7 @@ for sample in sorted(samples.keys()):
                                   quantify_results[sample]['PRE_UNMAPPED']]
         env_non_mirna['SCONSCRIPT_HOME'] = SCONSCRIPT_HOME
         env_non_mirna['SAMPLE'] = sample
-        env_non_mirna['ANNOTATION'] = env['GENE_ANNOTATION']
+        env_non_mirna['ANNOTATION'] = sorted_gene_annotation
         env_non_mirna['BOWTIE_EXTRA_PARAMS'] = env['NM_BOWTIE_PARAMS'].split()
         non_mirna_dir = os.path.join(sample_dir, 'non_mirnas')
         non_mirna = SConscript(os.path.join(non_mirna_dir, 

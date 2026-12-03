@@ -42,10 +42,14 @@ write.csv(counts[V10 > 0], merged.gtf.counts.file, row.names = F)
 
 samples <- unique(counts$sample_id)
 
-counts.data.matrix <- dcast(counts[, .(gene_id, gene_name, sample_id, V10,
-                                       chr = V1, start = V4, end = V5, strand = V7)], 
+## GTF features with the same coordinates (e.g. an exon shared by several
+## transcripts) have the same read count: keep one row for each of them,
+## otherwise dcast falls back to counting the rows instead of the reads
+counts.data.matrix <- dcast(unique(counts[, .(gene_id, gene_name, sample_id, V10,
+                                              chr = V1, start = V4, end = V5, strand = V7)]),
                             formula = gene_id + gene_name + chr + start + end+strand ~ sample_id, 
                             value.var="V10", 
+                            fun.aggregate = max,
                             fill=0)
 counts.data.matrix <- counts.data.matrix[gene_id %in% counts[V10 > 0, as.character(unique(gene_id))]]
 
