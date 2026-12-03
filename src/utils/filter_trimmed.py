@@ -24,13 +24,18 @@ def filter_n_split_read(intuple):
     with processed_read_count.get_lock():
         processed_read_count.value += 1
 
-    htread = HTSeq.SequenceWithQualities(read[0].encode(), 
+    ## read[3] is the quality scale (encoding) given to the FastqReader
+    htread = HTSeq.SequenceWithQualities(read[0].encode(),
                                          read[1],
-                                         read[2].encode())
+                                         read[2].encode(),
+                                         read[3])
 
     read_len = len(htread.qual)
-    read_mean_qual = sum(htread.qual)/float(read_len)
-    read_lowqual_bases = sum(htread.qual < min_base_qual)
+    ## use NumPy reductions: the builtin sum() over the uint8 quality
+    ## array wraps around at 256 with NumPy >= 2, which made the mean
+    ## quality of every read fall below the filter threshold
+    read_mean_qual = float(htread.qual.mean())
+    read_lowqual_bases = int((htread.qual < min_base_qual).sum())
 
     ## format FASTQ entry to print
     read = ('@' + read[1], read[0], '+', read[2])
