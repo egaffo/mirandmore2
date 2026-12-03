@@ -73,8 +73,15 @@ def make_gff_lines(basename, pre_id, chrom, pre_start ,pre_end, start_offset,end
     pre_attributes = "ID=PRE" + str(number) + ";Name=" + pre_name
     pre_list = [chrom, 'mm','miRNA_primary_transcript', str(pre_start), str(pre_end), score, strand,'.',pre_attributes ]
     pre_line = '\t'.join(pre_list) + '\n' 
-    mature_start =  int(pre_start) + start_offset          # 1 based start + 0 based start_offset = 1 based start
-    mature_end = int(pre_start) + end_offset               # 1 based start + 0 based end_offset = 1 based end
+    ## the offsets are relative to the 5' end of the precursor RNA, i.e.
+    ## to the genomic end coordinate of precursors on the minus strand
+    ## (their excised sequence is reverse complemented by miRDeep2)
+    if strand == '-':
+        mature_start = int(pre_end) - end_offset           # 1 based end - 0 based end_offset = 1 based start
+        mature_end = int(pre_end) - start_offset           # 1 based end - 0 based start_offset = 1 based end
+    else:
+        mature_start =  int(pre_start) + start_offset      # 1 based start + 0 based start_offset = 1 based start
+        mature_end = int(pre_start) + end_offset           # 1 based start + 0 based end_offset = 1 based end
     mature_name = basename + '-miR-' + pre_id + get_branch(int(pre_start), int(pre_end), strand, mature_start)
     mature_attributes = "ID=MIR" + str(number) + ";Name=" + mature_name + ";Derives_from=PRE" + str(number)
     mature_list = [chrom, 'mm','miRNA', str(mature_start), str(mature_end), score, strand,'.',mature_attributes ]
