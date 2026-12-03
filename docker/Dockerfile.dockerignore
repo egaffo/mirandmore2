@@ -1,0 +1,16 @@
+# Read by BuildKit for `docker build -f docker/Dockerfile .` (context = repo root).
+# Keeps host build products out of the image: the installer rebuilds them.
+.git
+bin/
+tools/
+lib/python*/
+docker/build/
+**/.sconsign*
+**/__pycache__/
+*.pyc
+*.tar
+*.sif
+tests/out*/
+tests/tmp*/
+*.fastq.gz
+*.fq.gz

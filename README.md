@@ -21,6 +21,11 @@ Enter the miR&moRe2 directory and run the installation script:
     cd mirandmore  
     ./install_mnm2  
 
+Docker and Apptainer/Singularity
+--------------------------------
+
+A container image with miR&moRe2 and all its dependencies can be built from this repository. See [docker/README.md](docker/README.md) for how to build it and run it with Docker or Apptainer/Singularity.
+
 How to use
 ==========
 
