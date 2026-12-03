@@ -618,8 +618,8 @@ class PreSummary:
 
 
     def try_as_mor(self,rna_):
-        ## first condition: appropriate length
-        if rna_len(rna_) > self.MIN_MORNA_LEN:
+        ## first condition: appropriate length (MIN_MORNA_LEN is the minimum)
+        if rna_len(rna_) >= self.MIN_MORNA_LEN:
 
             ## check first with known miRs, even when they have no ERE assigned
             for mature in self.matures:

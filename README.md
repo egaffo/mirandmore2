@@ -166,7 +166,7 @@ TRIMMER: The tool to use for trimming read adapter. Only cutadapt is currently s
 CUTADAPT_EXTRA_PARAMS: additional parameters to be passed to Cutadapt. For instance use '-u 3' for SMARTER small RNA-seq library.
     default: 
 
-MIN_MORNA_LEN: minimun lenght for moRNAs
+MIN_MORNA_LEN: minimum length for moRNAs (moRNAs of exactly this length are kept)
     default: 18
 
 EXTENDED_N: Number of positions for extended hairpins at each end
