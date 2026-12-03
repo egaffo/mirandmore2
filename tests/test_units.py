@@ -1,0 +1,300 @@
+#!/usr/bin/env python
+"""Unit tests of miR&moRe2 components that run without the external tools.
+
+    python tests/test_units.py      (exit status 1 if any test fails)
+    pytest tests/                   (same tests, if pytest is installed)
+
+Only Python is needed; test_filter_trimmed also needs HTSeq and is skipped
+without it.
+
+The precursor tests use a 140-nt (extended) precursor folded as:
+flank 1-30, 5p arm 31-52 paired with the 3p arm 88-109, loop 53-87,
+flank 110-140. Read packs are given as (start, end, read count).
+"""
+import os, sys, pickle, subprocess, tempfile, unittest
+
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+MIRANDMORE_HOME = os.path.dirname(TESTS_DIR)
+LIB = os.path.join(MIRANDMORE_HOME, 'lib')
+UTILS = os.path.join(MIRANDMORE_HOME, 'src', 'utils')
+sys.path.insert(0, LIB)
+
+import rna
+from rna import PreAnnotation, PreExactResultSet
+from RNAMachine import rna_generator
+
+PRE_LEN = 140
+STRUCTURE = '.' * 30 + '(' * 22 + '.' * 35 + ')' * 22 + '.' * 31
+SLOTS = ['five_prime_mor', 'five_prime_mir', 'loop', 'three_prime_mir', 'three_prime_mor']
+## 5p arm, loop, 3p arm, 3' flank (moR)
+FULL = [(31, 52, 100), (60, 80, 50), (88, 109, 30), (112, 131, 20)]
+
+
+def make_presummary(tmp, pre, matures, packs, min_morna_len = 18):
+    '''Assign the read packs to the elements of a precursor with the given
+    known matures [(name, start, end)], as mir_discretizer.py does.
+    Returns (PreSummary, assignment errors, mature table file).'''
+    mature_table = os.path.join(tmp, pre + '_mature-table.txt')
+    with open(mature_table, 'w') as f:
+        for name, start, end in matures:
+            f.write('\t'.join(['chr1', pre, name, '+', str(start), str(end),
+                               str(PRE_LEN)]) + '\n')
+    annotations = os.path.join(tmp, pre + '_annotations.blob')
+    with open(annotations, 'wb') as f:
+        pickle.dump({pre: PreAnnotation(pre, 'N' * PRE_LEN, STRUCTURE, -40.0)}, f)
+    exact = PreExactResultSet()
+    for start, end, count in packs:
+        exact.add((b'N' * (end - start + 1), pre, start, end, count))
+    presummary = rna.PreSummary(pre, rna.build_pre_to_mature_table(mature_table),
+                                rna.Oracle(mature_table, annotations),
+                                min_morna_len, 'hsa', 3, 14, 3)
+    errors = presummary.populate(rna_generator(exact[pre], 4))
+    return presummary, errors, mature_table
+
+
+def assigned(presummary):
+    '''{element slot: (name, start, end)} of the assigned elements'''
+    elements = {}
+    for slot in SLOTS:
+        obj = getattr(presummary, slot)
+        if obj:
+            elements[slot] = (obj.name, obj.start, obj.end)
+    return elements
+
+
+def read_names(fastq):
+    '''names of the reads in a FASTQ file (4 lines per read)'''
+    with open(fastq) as f:
+        return [l[1:].strip() for i, l in enumerate(f) if i % 4 == 0]
+
+
+def run_script(script, args, cwd):
+    env = dict(os.environ)
+    env['PYTHONPATH'] = LIB + os.pathsep + env.get('PYTHONPATH', '')
+    return subprocess.run([sys.executable, os.path.join(UTILS, script)] + args,
+                          cwd = cwd, env = env, stdout = subprocess.PIPE,
+                          stderr = subprocess.PIPE, universal_newlines = True)
+
+
+## ---------- small RNA assignment in the precursors (lib/rna.py) ----------
+
+def test_loop_single_5p_mature():
+    '''loop of a precursor whose only known mature is the 5p one'''
+    with tempfile.TemporaryDirectory() as tmp:
+        ps, errors, _ = make_presummary(tmp, 'hsa-mir-A-ext',
+                                        [('hsa-miR-A-5p', 31, 52)], FULL)
+    got = assigned(ps)
+    assert got['loop'] == ('hsa-loop-A', 60, 80), got
+    assert got['three_prime_mir'] == ('hsa-miR-A-3p', 88, 109), got
+    assert got['three_prime_mor'] == ('hsa-moR-A-3p', 112, 131), got
+    assert not errors, errors
+
+
+def test_loop_single_3p_mature():
+    '''loop of a precursor whose only known mature is the 3p one'''
+    with tempfile.TemporaryDirectory() as tmp:
+        ps, errors, _ = make_presummary(tmp, 'hsa-mir-B-ext',
+                                        [('hsa-miR-B-3p', 88, 109)], FULL)
+    got = assigned(ps)
+    assert got['loop'] == ('hsa-loop-B', 60, 80), got
+    assert got['five_prime_mir'] == ('hsa-miR-B-5p', 31, 52), got
+    assert not errors, errors
+
+
+def test_loop_single_5p_mature_without_3p_reads():
+    '''the loop is placed using the shadow of the known mature (mock)'''
+    with tempfile.TemporaryDirectory() as tmp:
+        ps, errors, _ = make_presummary(tmp, 'hsa-mir-H-ext',
+                                        [('hsa-miR-H-5p', 31, 52)],
+                                        [(31, 52, 100), (60, 80, 50)])
+    got = assigned(ps)
+    assert got['loop'] == ('hsa-loop-H', 60, 80), got
+    assert 'three_prime_mir' not in got, got
+    assert not errors, errors
+
+
+def test_two_known_matures():
+    with tempfile.TemporaryDirectory() as tmp:
+        ps, errors, _ = make_presummary(tmp, 'hsa-mir-K-ext',
+                                        [('hsa-miR-K-5p', 31, 52),
+                                         ('hsa-miR-K-3p', 88, 109)], FULL)
+    assert assigned(ps) == {'five_prime_mir': ('hsa-miR-K-5p', 31, 52),
+                            'loop': ('hsa-loop-K', 60, 80),
+                            'three_prime_mir': ('hsa-miR-K-3p', 88, 109),
+                            'three_prime_mor': ('hsa-moR-K-3p', 112, 131)}
+    assert not errors, errors
+
+
+def test_unassignable_pack_does_not_drop_others():
+    '''the 5' moR waits in the stack for the 5p sister: an unassignable
+    pack (18 nt, shorter than MIN_MORNA_LEN = 19) must not drop it'''
+    with tempfile.TemporaryDirectory() as tmp:
+        ps, errors, _ = make_presummary(tmp, 'hsa-mir-G-ext',
+                                        [('hsa-miR-G-3p', 88, 109)],
+                                        [(8, 27, 20), (31, 52, 30),
+                                         (88, 109, 120), (112, 129, 15)],
+                                        min_morna_len = 19)
+    got = assigned(ps)
+    assert got['five_prime_mor'] == ('hsa-moR-G-5p', 8, 27), got
+    assert got['five_prime_mir'] == ('hsa-miR-G-5p', 31, 52), got
+    assert len(errors) == 1, errors
+
+
+def test_min_morna_len_is_inclusive():
+    matures = [('hsa-miR-M-5p', 31, 52), ('hsa-miR-M-3p', 88, 109)]
+    with tempfile.TemporaryDirectory() as tmp:
+        ps18, errors18, _ = make_presummary(tmp, 'hsa-mir-M-ext', matures,
+                                            [(31, 52, 100), (88, 109, 30), (112, 129, 20)])
+        ps17, errors17, _ = make_presummary(tmp, 'hsa-mir-M-ext', matures,
+                                            [(31, 52, 100), (88, 109, 30), (112, 128, 20)])
+    assert assigned(ps18)['three_prime_mor'] == ('hsa-moR-M-3p', 112, 129)
+    assert errors18 == [], errors18
+    assert 'three_prime_mor' not in assigned(ps17)
+    assert len(errors17) == 1, errors17
+
+
+def test_precursor_without_known_mature():
+    '''the packs cannot be assigned: errors are returned, nothing raised'''
+    with tempfile.TemporaryDirectory() as tmp:
+        ps, errors, _ = make_presummary(tmp, 'hsa-mir-F-ext', [], [(31, 52, 50)])
+    assert assigned(ps) == {}
+    assert len(errors) == 1, errors
+
+
+def test_sister_names():
+    mature_5p = rna.Mature('x', 'x-5p', 31, 52, '5p')
+    expected = {'hsa-mir-21-ext': 'hsa-miR-21-3p',
+                'rno-mir-21-ext': 'rno-miR-21-3p',
+                'dre-mir-21-ext': 'dre-miR-21-3p',
+                'hsa-mir-548ar-ext': 'hsa-miR-548ar-3p',
+                'hsa-let-7a-1-ext': 'hsa-let-7a-1-3p',
+                'putative_new-mir-chr2_27-ext': 'putative_new-miR-chr2_27-3p'}
+    for pre, name in expected.items():
+        assert rna.name_of_sister(pre, mature_5p) == name, (pre, rna.name_of_sister(pre, mature_5p))
+
+
+## ---------- utilities (src/utils) ----------
+
+def test_merged_srna_table():
+    '''pre_summary_to_mature_table.py merges the elements of all samples:
+    one row per small RNA, with the coordinates supported by more reads'''
+    matures = [('hsa-miR-A-5p', 31, 52), ('hsa-miR-A-3p', 88, 109)]
+    with tempfile.TemporaryDirectory() as tmp:
+        ps1, _, mature_table = make_presummary(tmp, 'hsa-mir-A-ext', matures,
+                                               [(31, 52, 100), (88, 109, 30), (112, 131, 20)])
+        ps2, _, _ = make_presummary(tmp, 'hsa-mir-A-ext', matures,
+                                    [(31, 52, 100), (88, 109, 30), (112, 129, 50)])
+        ps_nomature, _, _ = make_presummary(tmp, 'hsa-mir-F-ext', [], [(31, 52, 50)])
+        blobs = []
+        for i, data in enumerate([{'hsa-mir-A-ext': ps1},
+                                  {'hsa-mir-A-ext': ps2, 'hsa-mir-F-ext': ps_nomature}]):
+            blobs.append(os.path.join(tmp, 'sample%d_pre_summary.blob' % i))
+            with open(blobs[-1], 'wb') as f:
+                pickle.dump(data, f)
+        out = os.path.join(tmp, 'merged.txt')
+        r = run_script('pre_summary_to_mature_table.py',
+                       ['-m', mature_table, '-o', out, '-p'] + blobs, tmp)
+        assert r.returncode == 0, r.stderr
+        assert 'hsa-mir-F-ext' in r.stderr          # warned and skipped
+        rows = [l.rstrip('\n').split('\t') for l in open(out)]
+    assert [(r[1], r[2], r[4], r[5]) for r in rows] == \
+        [('hsa-mir-A-ext', 'hsa-miR-A-5p', '31', '52'),
+         ('hsa-mir-A-ext', 'hsa-miR-A-3p', '88', '109'),
+         ('hsa-mir-A-ext', 'hsa-moR-A-3p', '112', '129')], rows
+
+
+def test_novel_mature_coordinates():
+    '''parse_mrd_to_gff.py: miRDeep2 offsets are relative to the precursor
+    5' end, i.e. to the genomic end on the minus strand'''
+    exp = 'f' * 10 + 'M' * 22 + 'l' * 20 + 'S' * 22 + 'f' * 10   # mature on the 5' arm
+    with tempfile.TemporaryDirectory() as tmp:
+        for strand, coords in (('-', ('1053', '1074')), ('+', ('1011', '1032'))):
+            mrd = os.path.join(tmp, 'output.mrd')
+            with open(mrd, 'w') as f:
+                f.write('>chr1_7\nscore total\t\t\t 12.3\nexp                      ' + exp + '\n')
+            pre_coords = os.path.join(tmp, 'precursors.coords')
+            with open(pre_coords, 'w') as f:
+                f.write('>chr1_7\t%s\t1001\t1084\n' % strand)
+            out = os.path.join(tmp, 'predicted.gff3')
+            r = run_script('parse_mrd_to_gff.py', ['-i', mrd, '-c', pre_coords,
+                                                   '-p', 'putative_new', '-o', out], tmp)
+            assert r.returncode == 0, r.stderr
+            mature = [l.split('\t') for l in open(out) if '\tmiRNA\t' in l][0]
+            assert (mature[3], mature[4]) == coords, (strand, mature)
+            assert 'Name=putative_new-miR-chr1_7-5p;' in mature[8], (strand, mature)
+
+
+def test_results_gff_reports_paralogous_loci():
+    '''gff2maturetable.py -r: a mature name annotated in two precursors is
+    reported at both loci'''
+    gff = ['chr1\t.\tmiRNA_primary_transcript\t971\t1114\t.\t+\t.\tID=MI1;Alias=MI1;Name=hsa-mir-X-1-ext',
+           'chr2\t.\tmiRNA_primary_transcript\t1971\t2114\t.\t+\t.\tID=MI2;Alias=MI2;Name=hsa-mir-X-2-ext',
+           'chr1\t.\tmiRNA\t1011\t1032\t.\t+\t.\tID=MIMAT1;Alias=MIMAT1;Name=hsa-miR-X-5p;Derives_from=MI1',
+           'chr2\t.\tmiRNA\t2011\t2032\t.\t+\t.\tID=MIMAT1_1;Alias=MIMAT1;Name=hsa-miR-X-5p;Derives_from=MI2']
+    table = ['mock\thsa-mir-X-1-ext\thsa-miR-X-5p\t.\t41\t62',
+             'mock\thsa-mir-X-2-ext\thsa-miR-X-5p\t.\t41\t62']
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, 'ext.gff3'), 'w') as f:
+            f.write('\n'.join(gff) + '\n')
+        with open(os.path.join(tmp, 'table.txt'), 'w') as f:
+            f.write('\n'.join(table) + '\n')
+        r = run_script('gff2maturetable.py', ['-r', '-g', 'ext.gff3', '-m', 'table.txt'], tmp)
+    assert r.returncode == 0, r.stderr
+    loci = sorted((l.split('\t')[0], l.split('\t')[3]) for l in r.stdout.splitlines())
+    assert loci == [('chr1', '1011'), ('chr2', '2011')], loci
+
+
+def test_filter_trimmed():
+    '''mean quality without uint8 overflow (NumPy >= 2), empty/short reads
+    discarded, long reads saved apart, parallel workers (-j 2)'''
+    try:
+        import HTSeq
+    except ImportError:
+        raise unittest.SkipTest('HTSeq is not installed')
+    reads = [('ok', 'ACGTACGTACGTACGTACGTAC', 'I' * 22),     # Q40
+             ('q31', 'ACGTACGTACGTACGTACGTAC', '@' * 22),    # Q31: mean above 30
+             ('empty', '', ''),
+             ('short', 'ACGTACGTAC', 'I' * 10),
+             ('long', 'ACGT' * 8 + 'ACG', 'I' * 35),
+             ('lowq', 'ACGTACGTACGTACGTACGTAC', 'IIIII##IIIIIIIIIIIIIII')]
+    with tempfile.TemporaryDirectory() as tmp:
+        fq = os.path.join(tmp, 'reads.fq')
+        with open(fq, 'w') as f:
+            for name, seq, qual in reads:
+                f.write('@%s\n%s\n+\n%s\n' % (name, seq, qual))
+        r = run_script('filter_trimmed.py', ['-i', fq, '-o', 'kept.fq', '-L', 'long.fq',
+                                             '-r', 'report.txt', '-l', '30', '-m', '15',
+                                             '-q', '30', '-e', 'phred', '-p', '20', '-j', '2'], tmp)
+        assert r.returncode == 0, r.stderr
+        kept = read_names(os.path.join(tmp, 'kept.fq'))
+        long_reads = read_names(os.path.join(tmp, 'long.fq'))
+        report = open(os.path.join(tmp, 'report.txt')).read()
+    assert kept == ['ok', 'q31'], kept
+    assert long_reads == ['long'], long_reads
+    for line in ['6 processed reads',
+                 '1 reads discarded because 2 or more bases had quality < 20',
+                 '0 reads discarded because mean quality was < 30',
+                 '1 reads were > 30 nt long',
+                 '2 reads discarded because empty or < 15 nt long']:
+        assert line in report, report
+
+
+TESTS = [f for name, f in list(globals().items()) if name.startswith('test_') and callable(f)]
+
+if __name__ == '__main__':
+    failed = skipped = 0
+    for test in TESTS:
+        try:
+            test()
+            print('PASS  ' + test.__name__)
+        except unittest.SkipTest as e:
+            skipped += 1
+            print('SKIP  %s: %s' % (test.__name__, e))
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as e:   # rna's assignment errors are BaseExceptions
+            failed += 1
+            print('FAIL  %s: %s %s' % (test.__name__, type(e).__name__, e))
+    print('unit tests: %d passed, %d failed, %d skipped' %
+          (len(TESTS) - failed - skipped, failed, skipped))
+    sys.exit(1 if failed else 0)

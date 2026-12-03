@@ -1,0 +1,86 @@
+# miR&moRe2 tests
+
+```
+tests/run_tests.sh                    # unit tests, then end-to-end tests
+tests/run_tests.sh --unit             # unit tests only
+tests/run_tests.sh default nomature   # unit tests and the given end-to-end cases
+pytest tests/                         # unit tests only, with pytest
+```
+
+The unit tests need Python only (`test_filter_trimmed` also needs HTSeq and
+is skipped without it). The end-to-end tests run the whole pipeline through
+the `mirandmore` launcher, so they need a complete installation
+(`./install_mnm2`); `run_tests.sh` first checks that the tools, HTSeq,
+Biopython and the R packages are available. They take less than a minute.
+
+Each end-to-end case builds a project in a new temporary directory, deleted
+when every test passes. Set `MNM_TEST_DIR` to build them elsewhere (never
+deleted) or `KEEP=1` to keep the temporary directory. `run_tests.sh` exits
+with status 0 if every test passed, 1 if any failed, 2 if requirements are
+missing.
+
+## Unit tests (`test_units.py`)
+
+Small RNA assignment in a precursor (`lib/rna.py`), on a synthetic 140-nt
+extended precursor with given read packs:
+
+- loop and sister miRNA of precursors with a single known mature, on either
+  arm, also without reads on the sister arm
+- a read pack that cannot be assigned does not drop the other packs, and the
+  assignment errors are returned, not raised
+- `MIN_MORNA_LEN` is the minimum moRNA length (an 18-nt moRNA is kept with
+  the default 18)
+- precursors without known matures do not stop the assignment
+- names of new sister miRNAs (`hsa-`, `rno-`, `dre-`, `let-`, `putative_new`)
+
+Utilities (`src/utils`):
+
+- `pre_summary_to_mature_table.py` merges the small RNAs of all samples into
+  one table, using the coordinates supported by more reads
+- `parse_mrd_to_gff.py` places the mature of minus-strand novel precursors
+  correctly
+- `gff2maturetable.py -r` reports every locus of paralogous miRNAs
+- `filter_trimmed.py` read filters: mean quality (no integer overflow with
+  NumPy >= 2), empty and short reads, long reads, parallel jobs
+
+## End-to-end tests
+
+`make_synthetic.py` builds a small project: a genome of two random 60-kb
+chromosomes with designed hairpins, a miRBase-like GFF3 annotation, two
+samples of reads with the 3' adapter, `meta.csv` and `vars.py`, and
+`truth.tsv` with the inserted small RNAs. `check_results.py` compares
+`results/raw_data.txt` with the designed read counts (the same in both
+samples) and reports any missing, wrong or unexpected small RNA:
+
+| precursor | annotation | expected small RNAs (reads per sample) |
+|---|---|---|
+| hsa-mir-A | 5p and 3p matures | miR-A-5p 200, miR-A-3p 100, loop-A 25, moR-A-3p 30 |
+| hsa-mir-B | 5p mature only | miR-B-5p 150, miR-B-3p 30, loop-B 40, moR-B-3p 25 |
+| hsa-mir-C | 3p mature only | miR-C-3p 120, miR-C-5p 30, loop-C 30, moR-C-5p 20 |
+| hsa-mir-D-1, hsa-mir-D-2 | identical paralogs, same mature | miR-D-5p 60 |
+| hsa-mir-E | minus strand, 5p and 3p matures | miR-E-5p 80, miR-E-3p 50, moR-E-5p 15 |
+
+The reads of moR-A-3p are 20 nt long in the first sample and 18 nt long in
+the second one: both samples must report them as the same small RNA.
+
+| case | what it checks |
+|---|---|
+| `default` | the counts above |
+| `common_srna_table` | with `MIN_MORNA_LEN = 19`, moR-A-3p is found in the first sample only: the second sample must be quantified on it too |
+| `novel_colliding` | novel precursor prediction with miRDeep2 (`PREDICT_NOVEL_PREMIRS = True`): an unannotated minus-strand hairpin must be reported with the mature on its 5p arm (chr2:40053-40074) and the sister miRNA. The sample names end with the same characters (`ctrl_rep1`, `trt_rep1`): the collapsed read names given to miRDeep2 must differ between samples |
+| `noadapter_nonmirnas` | reads without adapter (`NOADAPTER = True`), including too long, too short and empty reads, and the non-miRNA gene counts (`NON_MIRNAS = True`) with a GTF not sorted by chromosome that has an exon in two transcripts |
+| `nomature` | a precursor annotated without mature miRNAs, with reads |
+| `same_fastq_names` | samples `S1` and `XS1` with FASTQ files of the same name in different directories: the FastQC reports must be collected for their own sample |
+| `no_assigned_reads` | no small RNA passes `MIN_COUNT`: the pipeline ends without errors, with empty result tables listing both samples |
+| `failing_tool` | every read is filtered out, so bowtie fails: the pipeline must stop with an error |
+| `unknown_parameter` | a misspelled parameter in `vars.py` stops the pipeline |
+
+To inspect a case by hand:
+
+```
+python tests/make_synthetic.py /tmp/synth --novel --vars "PREDICT_NOVEL_PREMIRS = True"
+cd /tmp/synth && /path/to/mirandmore2/mirandmore
+python /path/to/mirandmore2/tests/check_results.py /tmp/synth --novel
+```
+
+`python tests/make_synthetic.py -h` lists the options.
