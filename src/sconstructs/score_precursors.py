@@ -43,7 +43,7 @@ except NameError:
 
 sources = [signatures,structures]
 target = basename
-CmdLine = 'miRDeep2_core_algorithm.pl ${SOURCES[0]} ${SOURCES[1]} -v ' + threshold + ' > ${TARGET}'
+CmdLine = 'miRDeep2_core_algorithm.pl ${SOURCES[0]} ${SOURCES[1]} -v ' + str(threshold) + ' > ${TARGET}'
 scored_precursors = env.Command(target, sources, CmdLine)
 Return('scored_precursors')
 

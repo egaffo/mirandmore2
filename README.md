@@ -84,7 +84,7 @@ Already adapter trimmed input reads
 
 You can skip the adapter trimming step by setting the 
 
-    NO_ADAPTER = 'True' 
+    NOADAPTER = True
     
 in the vars.py file.  
 
@@ -151,10 +151,10 @@ MEAN_QUAL_FILTER: mean Phred read quality. Mean across all base qualities of the
 MIN_COUNT: minimum number of unique reads
     default: 10
 
-NOADAPTER: Set "True" if adapters were already trimmed in  input reads. This will skip adapter trimming step.
+NOADAPTER: Set True if adapters were already trimmed in input reads. This will skip adapter trimming step. Boolean parameters (NOADAPTER, PREDICT_NOVEL_PREMIRS, NON_MIRNAS) accept True/False, 'True'/'False', 'yes'/'no' or 1/0
     default: False
 
-CHRM_PREFIX_TO_REMOVE: Pattern string to remove from annotation chromosomes. Needed if annotation and genome chromosome names differ (e.g. set 'chr' with Ensembl genomes). Leave '' if no changes needed.
+CHRM_PREFIX_TO_REMOVE: Pattern string to remove from annotation chromosomes. Needed if annotation and genome chromosome names differ (e.g. set 'chr' with Ensembl genomes). Set '' (or leave unset) if no changes needed.
     default: ''
 
 MULTIPLE_GENOMIC_HITS_THRESHOLD: multiple genomic hits threshold

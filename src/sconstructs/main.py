@@ -61,31 +61,50 @@ vars.Add('BOWTIE_GENOME_INDEX', 'The path and name of an already computed Bowtie
 	 'Setting this parameter will skip the (long) generation of the index', '')
 
 ## workflow logic
-vars.Add('PREDICT_NOVEL_PREMIRS', 'Wether to enable novel precursor prediction', 'False')
+vars.Add(BoolVariable('PREDICT_NOVEL_PREMIRS', 'Wether to enable novel precursor prediction', False))
 
 vars.Add('GENE_ANNOTATION', 'Gene annotation GTF file to characterize '\
          'non-miRNA reads. Leave empty to only map length discarded reads', '')
 vars.Add('NM_BOWTIE_PARAMS', 'Parameters to be passed to Bowtie to align non-miRNA reads.', 
          '-n 0 -l 26 -e 70 --best --strata -k 5 -m 5 --mm')
 
-vars.Add('NOADAPTER', 'Set "True" if adapters were already trimmed in  input reads. '\
-	     'This will skip adapter trimming step.', False)
+vars.Add(BoolVariable('NOADAPTER', 'Set True if adapters were already trimmed in input reads. '\
+	     'This will skip adapter trimming step.', False))
 
 vars.Add('TRIMMER', 'The tool to use for trimming read adapter. '\
                     'Chose between cutadapt and fastxtoolkit', 
          'cutadapt')
 
 vars.Add('CUTADAPT_EXTRA_PARAMS', '', '')
-vars.Add('NON_MIRNAS', 
+vars.Add(BoolVariable('NON_MIRNAS',
          'Enable characterization of reads not aligned to miRNA precursors', 
-         False)
+         False))
 vars.Add('MORFILTER', 'Whether to account (permissive) or not (conservative) '\
                       'isomiR equivalent sequences in moR read counts', 
                       'conservative')
 
 
+## SCons silently ignores the variables of vars.py that are not declared above,
+## e.g. misspelled parameter names: stop with an error instead
+if os.path.exists('vars.py'):
+    user_vars = {}
+    with open('vars.py') as vars_file:
+        exec(vars_file.read(), {}, user_vars)
+    unknown_vars = sorted(k for k in user_vars if k.isupper() and k not in vars.keys())
+    if unknown_vars:
+        print('ERROR: unknown parameter(s) in vars.py: ' + ', '.join(unknown_vars) +\
+              '. Check the parameter names in the README.')
+        Exit(1)
+
 env = Environment(ENV = os.environ,
                   variables = vars)
+
+## (UnknownVariables() is not used: recent SCons versions also list there
+## any helper variable or module of vars.py)
+unknown_args = sorted(k for k in ARGUMENTS.keys() if k not in vars.keys())
+if unknown_args:
+    print('ERROR: unknown parameter(s) in the command line: ' + ', '.join(unknown_args))
+    Exit(1)
 
 Help(vars.GenerateHelpText(env))
 
@@ -110,11 +129,6 @@ if env['GENE_ANNOTATION'] != '':
     env.Replace(GENE_ANNOTATION = File(env['GENE_ANNOTATION']).abspath)
 env.Replace(META = File(env['META']).abspath)
 
-if env['NOADAPTER'] == 'True':
-    env.Replace(NOADAPTER = True)
-else:
-    env.Replace(NOADAPTER = False)
-
 ## format read encoding and adapter parameters
 
 if env['ADAPTER'] == "classic":
@@ -136,7 +150,10 @@ mirandmore_dbs_dir = 'mirandmore_dbs'
 mirandmore_annotation_dir = os.path.join(mirandmore_dbs_dir, 'annotation_files')
 
 env.Replace(GFF_FILE = File(env['GFF_FILE']).abspath)
-if not env['CHRM_PREFIX_TO_REMOVE'] == "''":
+## both '' and "''" (the default) mean that chromosome names are not changed
+if str(env['CHRM_PREFIX_TO_REMOVE']).strip() in ("''", '""'):
+    env.Replace(CHRM_PREFIX_TO_REMOVE = '')
+if env['CHRM_PREFIX_TO_REMOVE']:
     fix_annotation_chrom_names_cmd = '''sed 's#^''' + env['CHRM_PREFIX_TO_REMOVE'] +\
                                      '''##' $SOURCE > $TARGET'''
     fix_annotation_chrom_names = env.Command(os.path.join(mirandmore_annotation_dir, 
@@ -333,7 +350,7 @@ results_dir = 'results'
 
 ## Precursor predictions
 env['NEW_PREMIRS_MIRS_GFF'] = None
-if env['PREDICT_NOVEL_PREMIRS'] == 'True':
+if env['PREDICT_NOVEL_PREMIRS']:
     novel_premirs_dir = os.path.join(mirandmore_dbs_dir, 'novel_premirs')
     env_predict_novel_precursors = env.Clone()
     env_predict_novel_precursors['PREPROCESSING_FILES'] = results

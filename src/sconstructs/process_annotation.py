@@ -1,7 +1,7 @@
 '''
 '''
 
-import os, sys, re
+import os, sys, re, shlex
 
 Import('*')
 
@@ -27,7 +27,8 @@ except NameError:
 
 mature_table_target = 'mature-table.txt'
 mature_table_sources= GFF_FILE
-mature_table_cmd    = '''gff2maturetable.py -g $SOURCE -m $TARGET -c ''' + CHRM_PREFIX_TO_REMOVE
+## quote the prefix: an empty value made the -c option lack its argument
+mature_table_cmd    = '''gff2maturetable.py -g $SOURCE -m $TARGET -c ''' + shlex.quote(str(CHRM_PREFIX_TO_REMOVE))
 mature_table = env.Command(mature_table_target, 
                            mature_table_sources, 
                            mature_table_cmd)

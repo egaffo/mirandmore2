@@ -78,7 +78,7 @@ targets = [basename + '.bwt',
            basename + '_bowtie_log.txt']
 sources = [collapsed_reads] + bowtie_indexes
 CPUS = cpus
-CmdLine = '''bowtie -f -v 1 -a --best --strata --norc $(-p ''' + CPUS + '''$) '''+ \
+CmdLine = '''bowtie -f -v 1 -a --best --strata --norc $(-p ''' + str(CPUS) + '''$) '''+ \
           '''${str(SOURCES[1].base).split(".")[0]}  ${SOURCES[0]} ${TARGETS[0]} 2>${TARGETS[1]}'''
 aligned_uniques_vs_excised_precursors = env.Command(targets, sources, CmdLine)
 
