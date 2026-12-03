@@ -403,7 +403,10 @@ def name_of_sister(pre_name, mature):
         
     """
 
-    pre_name = pre_name.replace("r","R").replace("-ext","")
+    ## precursors are named "mir", mature miRNAs "miR": capitalize only that
+    ## token (replacing every "r" also changed species prefixes such as
+    ## "rno-", "dre-", "ptr-" and the "chr" in the novel precursor names)
+    pre_name = re.sub(r'(^|-)mir-', r'\1miR-', pre_name.replace("-ext",""), count=1)
     if mature.name.endswith("-5p") or mature.order == "5p":
         return pre_name + "-3p"
     elif mature.name.endswith("-3p") or mature.order == "3p":
