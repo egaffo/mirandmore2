@@ -6,69 +6,104 @@ This directory contains everything needed to build a Docker image of miR&moRe2 f
 |---|---|
 | `Dockerfile` | Image recipe. The build context is the repository root, not this directory. |
 | `Dockerfile.dockerignore` | Files kept out of the image (`.git`, local `bin/`, `tools/`, `lib/python*/`, archives). Read by BuildKit. |
-| `build_container_withTag.sh` | Builds, tags, labels and exports the image. |
-| `build/` | Default output folder for exported images (ignored by git). |
+| `environment.yml` | Conda environment with the pipeline dependencies (conda-forge and bioconda). |
+| `conda-linux-64.lock` | Exact package versions solved from `environment.yml`, used by default so that builds are reproducible. |
+| `build_container_withTag.sh` | Builds, tags, labels and exports the image, and writes the build logs. |
+| `build/` | Default output folder for exported images and logs (ignored by git). |
 
 The image contains:
 
-- Python 3.13 (Debian 12 "bookworm"), R, Java (for FastQC) and Perl (for miRDeep2);
-- miR&moRe2 installed in `/mirandmore2` with `install_mnm2`, together with the tools it builds (Bowtie, bedtools, samtools, ViennaRNA, FastQC, miRDeep2, cutadapt, HTSeq, Biopython, R packages);
-- `mirandmore` on the `PATH`, and `/data` as the working directory.
+- a conda environment (`/opt/conda/envs/mnm2`) with Python 3.13, NumPy 2, HTSeq, Biopython, cutadapt, SCons, Bowtie 1.3.1, bedtools, samtools, ViennaRNA, FastQC (with Java), fastx_toolkit and R with data.table, plyr, getopt and optparse;
+- the miRDeep2 v0.1.2 scripts used by the pipeline (`/opt/mirdeep2`), run with the system Perl;
+- miR&moRe2 in `/mirandmore2`, with `mirandmore` on the `PATH` and `/data` as the working directory;
+- `/mirandmore2/TOOL_VERSIONS.txt`, the commit and the versions of the main tools, to cite in methods sections.
+
+Nothing is compiled during the build. `install_mnm2` is not used in the image: the conda environment replaces the tools it downloads and compiles, and the Dockerfile creates the links in `bin/` that it would create.
 
 ## 1. Build the image
 
-Requirements: Docker 23 or later (BuildKit is the default builder; the script enables it in any case), internet access during the build, and a few GB of free disk space.
+Requirements: Docker 23 or later (BuildKit is the default builder; the script enables it in any case), internet access during the build (conda.anaconda.org and github.com), and a few GB of free disk space.
 
 1. Check out the commit you want to package and make sure it is committed:
 
    ```bash
    cd /path/to/mirandmore2
-   git checkout fix/review-2026-12      # or a release tag
+   git checkout docker                  # or a release tag
    git status                           # no uncommitted changes
    ```
 
 2. Run the build script with a tag:
 
    ```bash
-   docker/build_container_withTag.sh v0.2.4
+   docker/build_container_withTag.sh v0.3.0-rc1
    ```
 
-   The script can be run from any directory. It:
+   `docker/build_container_withTag.sh -h` shows all the options. The script can be run from any directory. It:
 
    - stops if tracked files have uncommitted changes (override with `--allow-dirty`), so that every image matches a commit;
    - asks for confirmation (skip with `-y`);
-   - builds the image `mirandmore2:v0.2.4`, labelled with the commit (`git describe`);
-   - runs the regression tests (`tests/run_tests.sh`) inside the image; if a test fails, no image is produced;
-   - exports the image to `docker/build/mirandmore2_v0.2.4.tar`.
+   - builds the image `mirandmore2:v0.3.0-rc1`, labelled with the commit (`git describe`);
+   - runs the regression tests (`tests/run_tests.sh`) inside the image; if a test fails, or the tests are missing, no image is produced;
+   - writes the logs (see "Build logs" below);
+   - exports the image to `docker/build/mirandmore2_v0.3.0-rc1.tar`.
 
    Options:
 
    | Option | Effect |
    |---|---|
-   | `-j N` | Threads used to compile the bundled tools (default 4) |
-   | `-o DIR` | Folder for the exported `.tar` (default `docker/build`) |
+   | `-o DIR` | Folder for the exported `.tar` and the logs (default `docker/build`) |
    | `--no-save` | Do not export the image to a `.tar` |
    | `--no-tests` | Skip the regression tests (not recommended for a release) |
+   | `--unlocked` | Solve `environment.yml` again instead of using the lock file (see below) |
+   | `--no-cache` | Rebuild every layer from scratch |
    | `--allow-dirty` | Build with uncommitted changes (for testing only) |
    | `-y` | Do not ask for confirmation |
 
-   Most of the build time goes into compiling the bundled tools.
+   The conda environment is a separate layer built before the source code is copied, so after the first build, changing the code rebuilds only the last steps.
 
 3. Check the image:
 
    ```bash
-   docker image inspect mirandmore2:v0.2.4 \
+   docker run --rm mirandmore2:v0.3.0-rc1 cat /mirandmore2/TOOL_VERSIONS.txt
+   docker image inspect mirandmore2:v0.3.0-rc1 \
        --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'
-   docker run --rm mirandmore2:v0.2.4 bash -c 'which mirandmore bowtie RNAfold bedtools samtools fastqc'
    ```
 
 Without the script, the equivalent command from the repository root is:
 
 ```bash
-DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile -t mirandmore2:v0.2.4 \
+DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile -t mirandmore2:v0.3.0-rc1 \
     --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) \
     --build-arg GIT_DESCRIBE=$(git describe --tags --always --dirty) .
 ```
+
+### Build logs
+
+Every run of the script writes two files in `docker/build/` (or the folder given with `-o`):
+
+| File | Content |
+|---|---|
+| `mirandmore2_<tag>_build.log` | Full output of every build step (`--progress=plain`), with a header giving the commit, the options and the Docker version |
+| `mirandmore2_<tag>_errors.log` | The lines that look like errors (`ERROR`, `failed`, `Traceback`, `No such file`, ...), each with two lines of context and its line number in the build log, followed by the last 40 lines of the build log |
+
+When the build fails, the script prints the paths of both files and exits with Docker's exit code. Start from the errors file; the line numbers point to the full context in the build log. After a successful build the errors file lists harmless warnings, if any.
+
+### Update the conda environment
+
+By default the image is built from `conda-linux-64.lock`, so rebuilding the same commit gives the same tool versions. To change or update the dependencies:
+
+1. Edit `environment.yml` (add a package, change a pin).
+2. Build with a new solve: `docker/build_container_withTag.sh --unlocked --no-save --allow-dirty test`.
+3. If the tests pass, export the new lock file from that image and commit both files:
+
+   ```bash
+   { echo "# Exact conda packages for the miR&moRe2 image (linux-64), solved from environment.yml"; \
+     docker run --rm mirandmore2:test micromamba env export -n mnm2 --explicit --md5; } \
+     > docker/conda-linux-64.lock
+   git add docker/environment.yml docker/conda-linux-64.lock
+   ```
+
+The same files can create the environment outside Docker, on Linux x86-64: `micromamba create -n mnm2 -f docker/conda-linux-64.lock` (or `conda create -n mnm2 --file docker/conda-linux-64.lock`).
 
 ## 2. Prepare a project
 
@@ -109,7 +144,7 @@ docker run --rm \
     -u $(id -u):$(id -g) \
     -v "$PWD":/data \
     -v /path/to/references:/ref:ro \
-    mirandmore2:v0.2.4 mirandmore
+    mirandmore2:v0.3.0-rc1 mirandmore
 ```
 
 - `-u $(id -u):$(id -g)` makes the output files belong to you instead of root.
@@ -120,7 +155,7 @@ docker run --rm \
 To open a shell in the container, for example to inspect a failed run:
 
 ```bash
-docker run --rm -it -u $(id -u):$(id -g) -v "$PWD":/data mirandmore2:v0.2.4 bash
+docker run --rm -it -u $(id -u):$(id -g) -v "$PWD":/data mirandmore2:v0.3.0-rc1 bash
 ```
 
 The results are written to `results/` in the project directory (see "Output" in the main `README.md`).
@@ -130,7 +165,7 @@ The results are written to `results/` in the project directory (see "Output" in 
 Most HPC clusters do not allow Docker but provide Apptainer (formerly Singularity). Convert the exported archive into a `.sif` image once, on any machine with Apptainer:
 
 ```bash
-apptainer build mirandmore2_v0.2.4.sif docker-archive://docker/build/mirandmore2_v0.2.4.tar
+apptainer build mirandmore2_v0.3.0-rc1.sif docker-archive://docker/build/mirandmore2_v0.3.0-rc1.tar
 ```
 
 Then run from the project directory:
@@ -140,7 +175,7 @@ cd /path/to/myproject
 apptainer exec --cleanenv \
     --bind /path/to/references:/ref \
     --pwd "$PWD" \
-    /path/to/mirandmore2_v0.2.4.sif mirandmore
+    /path/to/mirandmore2_v0.3.0-rc1.sif mirandmore
 ```
 
 - Apptainer runs as your user and mounts your home and the current directory automatically. Other directories (scratch, references) need `--bind`.
@@ -155,18 +190,22 @@ With Singularity, replace `apptainer` with `singularity`; the options are the sa
 - **Through a registry** (Docker Hub, GitHub Container Registry):
 
   ```bash
-  docker tag mirandmore2:v0.2.4 <user>/mirandmore2:v0.2.4
-  docker push <user>/mirandmore2:v0.2.4
+  docker tag mirandmore2:v0.3.0-rc1 <user>/mirandmore2:v0.3.0-rc1
+  docker push <user>/mirandmore2:v0.3.0-rc1
   ```
 
-  Users can then run `docker pull <user>/mirandmore2:v0.2.4` or `apptainer build mirandmore2.sif docker://<user>/mirandmore2:v0.2.4`.
+  Users can then run `docker pull <user>/mirandmore2:v0.3.0-rc1` or `apptainer build mirandmore2.sif docker://<user>/mirandmore2:v0.3.0-rc1`.
 
 ## Troubleshooting
 
 | Problem | Likely cause and fix |
 |---|---|
-| The build fails while compiling samtools, bedtools or ViennaRNA | The installer builds old releases of these tools (samtools 1.3.1, bedtools 2.27.0, ViennaRNA 2.4.14), which may not compile with the GCC of the base image. Read the first compiler error in the build log. |
-| The build fails in `tests/run_tests.sh` | The installed image does not reproduce the expected results. Build with `--no-tests`, open a shell in the image and run `tests/run_tests.sh` to see which case fails. |
+| The build fails | Open `docker/build/mirandmore2_<tag>_errors.log` and look at the first error, not the last: later errors are often consequences. |
+| `micromamba create` fails to download a package | A network or proxy problem during the build, or (rarely) a package removed from the channel. Retry; if it persists, rebuild with `--unlocked` and update the lock file. |
+| `micromamba create` cannot solve the environment (with `--unlocked`) | A pin in `environment.yml` has no matching package for Python 3.13. Relax the pin. |
+| The download of miRDeep2 fails | github.com is not reachable from the build. Check the proxy settings of the Docker daemon. |
+| The build fails in `tests/run_tests.sh` | The image does not reproduce the expected results. Build with `--no-tests`, open a shell in the image and run `tests/run_tests.sh` to see which case fails. |
+| `tests/run_tests.sh not found` | The checked-out commit predates the regression tests. Build a commit that has them, or use `--no-tests`. |
 | The image is much larger than expected, or contains host binaries | The build used the legacy builder, which ignores `docker/Dockerfile.dockerignore`. Use Docker 23 or later, or set `DOCKER_BUILDKIT=1`. |
 | `Read-only file system` when reading the genome | The genome has no `.fai` index and its directory is mounted read-only (see section 3). |
 | `No such file or directory` for the genome, GFF or FASTQ files | A path in `vars.py` or `meta.csv` points to a host location that is not mounted, or is mounted elsewhere in the container (see section 2). |
