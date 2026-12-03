@@ -585,31 +585,31 @@ class PreSummary:
     def try_as_loop(self,rna_):
         rna_midpoint = midpoint(rna_)
         if self.n_matures == 2:
-            if self.matures[0].order == "5p":	
-        	    end = self.matures[0].end
-        	    start = self.matures[1].start
+            if self.matures[0].order == "5p":
+                end = self.matures[0].end
+                start = self.matures[1].start
             else:
                 end = self.matures[1].end
                 start = self.matures[0].start
         elif self.n_matures == 1:
-            if self.five_prime_mir:
-            	end = self.five_prime_mir.end
-            	if self.matures[0].order == "5p":
-            		return False		
-            	if self.matures[0].order == "3p":
-            	   start = self.matures[0].start
-            elif self.three_prime_mir:
-            	start = self.three_prime_mir.start
-            	if self.matures[0].order == "3p":
-            		return False		
-            	if self.matures[0].order == "5p":
-            	   end = self.matures[0].end
+            ## the loop lies between the known mature and the opposite arm,
+            ## which is given either by a new sister miR or by the projected
+            ## shadow of the known mature (mock)
+            mature = self.matures[0]
+            if mature.order == "5p":
+                if not self.three_prime_mir:
+                    return False
+                end = mature.end
+                start = self.three_prime_mir.start
             else:
-            	return False	
+                if not self.five_prime_mir:
+                    return False
+                end = self.five_prime_mir.end
+                start = mature.start
         else:
-        	raise AssignmentError("Can't assign '%s' in pre '%s'. "\
-        	"Trying sequence as loop failed because none mature miRNAs is known. "\
-        	"This should not happen!" % (rna_, self.name))
+            raise AssignmentError("Can't assign '%s' in pre '%s'. "\
+            "Trying sequence as loop failed because the precursor has %d "\
+            "known mature miRNAs" % (rna_, self.name, self.n_matures))
         if rna_midpoint > end and rna_midpoint < start:
                 self.loop = rna_
                 rna_.name = name_of_loop(self.name)
