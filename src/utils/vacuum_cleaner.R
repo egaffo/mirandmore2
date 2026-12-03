@@ -42,6 +42,31 @@ raw.vars.m <- rbindlist(lapply(variants.files, fread),
                         use.names = T,
                         idcol = "sample_id")
 
+## report every sample in the output tables, also those without any read
+## assigned to small RNAs (dcast creates columns only for observed values)
+sample.ids <- names(variants.files)
+
+if(nrow(raw.vars.m) == 0){
+    ## no read assigned in any sample: write empty tables
+    message("WARNING: no read was assigned to small RNAs in any sample")
+    empty.vars <- data.table(pre = character(), mature = character(),
+                             seq = character(), start = integer(),
+                             end = integer(), category = character(),
+                             type = character())
+    empty.vars[, (sample.ids) := integer()]
+    fwrite(x = empty.vars,
+           file = file.path(opt$destination, "raw_variants.txt"),
+           sep = "\t")
+    empty.data <- data.table(name = character())
+    empty.data[, (sample.ids) := integer()]
+    fwrite(x = empty.data,
+           file = file.path(opt$destination, "raw_data.txt"),
+           sep = "\t")
+    quit(save = "no", status = 0)
+}
+
+raw.vars.m[, sample_id := factor(sample_id, levels = sample.ids)]
+
 raw.vars.m[, rna.type := sapply(X = mature,
                                 FUN = get.rna.type,
                                 USE.NAMES = F),
@@ -67,7 +92,8 @@ if(opt$morfilter == 'conservative'){
 raw.vars <- dcast(raw.vars.m,
                   pre + mature + seq + start + end + category + type ~ sample_id,
                   value.var = "count",
-                  fill = 0)
+                  fill = 0,
+                  drop = c(TRUE, FALSE))
 
 ## save as table
 fwrite(x = raw.vars,
@@ -83,7 +109,8 @@ raw.m <- raw.pre.m[, .(reads = as.integer(ceiling(mean(reads)))),
 raw.mat.dt <- dcast(raw.m,
                     name ~ sample_id,
                     value.var = "reads",
-                    fill = 0)
+                    fill = 0,
+                    drop = c(TRUE, FALSE))
 
 ## set mock column
 ## TODO: set proper values
