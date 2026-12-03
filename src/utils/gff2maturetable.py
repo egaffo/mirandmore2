@@ -112,6 +112,8 @@ def get_field_value(field_list, field):
 def maturetable2gff(mature_table, gff, prefix):
     
     precursors_pos = defaultdict(dict)
+    pre_id2name = {}
+    known_matures_list = []
 
     with open(gff, 'r') as gff_features:
         for feature in gff_features:
@@ -133,6 +135,20 @@ def maturetable2gff(mature_table, gff, prefix):
                                     'ID':   ID,
                                     'gffline_list': f}
 
+            if f[2] == 'miRNA_primary_transcript':
+                pre_id2name[ID] = name
+            elif f[2] == 'miRNA':
+                derives_from = get_field_value(f[8].strip().split(';'), 'Derives_from')
+                known_matures_list.append((derives_from, name, f))
+
+    ## known mature miRNAs by (precursor name, mature name): the same mature
+    ## name can be annotated in several precursors (e.g. paralogs), so a
+    ## lookup by name only reported a single locus for all of them
+    known_matures = {}
+    for derives_from, name, f in known_matures_list:
+        if derives_from in pre_id2name:
+            known_matures[(pre_id2name[derives_from], name)] = f
+
     if mature_table is '-':
         mt = sys.stdin
     else:
@@ -148,8 +164,8 @@ def maturetable2gff(mature_table, gff, prefix):
         #strand= l[3].strip()
         strand = precursors_pos[pre]['strand']
 
-        if name in precursors_pos.keys():
-            outline_list = precursors_pos[name]['gffline_list']
+        if (pre, name) in known_matures:
+            outline_list = list(known_matures[(pre, name)])
 
         else:
             if strand == '-':
