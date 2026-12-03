@@ -54,7 +54,8 @@ results = []
 
 sources = [predicted_gff, known_gff]
 target = basename + "_intersected.gff3"
-cmd_line = '''grep -P "^[^#].*miRNA[\s]" ${SOURCES[0]} | bedtools intersect -s '''\
+## no predicted mature is not an error: let grep return no lines
+cmd_line = '''{ grep -P "^[^#].*miRNA[\s]" ${SOURCES[0]} || true; } | bedtools intersect -s '''\
 			'''-wao -a - -b <(grep "^[^#].*miRNA_primary_transcript" ${SOURCES[1]}) > ${TARGET}'''
 intersected_matures_gff = env.Command(target, sources, cmd_line)
 results.append(intersected_matures_gff)

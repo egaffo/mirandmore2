@@ -89,6 +89,16 @@ env = Environment(ENV = os.environ,
 
 Help(vars.GenerateHelpText(env))
 
+## Run the commands with bash and 'set -o pipefail', so that the failure of
+## any command in a pipeline (e.g. bowtie in 'zcat | bowtie | gzip') stops
+## the build instead of being masked by the exit status of the last command.
+## Commands that tolerate a non-matching grep say so explicitly ('|| true').
+env['SHELL'] = '/bin/bash'
+_default_spawn = env['SPAWN']
+def _pipefail_spawn(sh, escape, cmd, args, spawn_env):
+    return _default_spawn(sh, escape, cmd, ['set -o pipefail;'] + list(args), spawn_env)
+env['SPAWN'] = _pipefail_spawn
+
 SCONSCRIPT_HOME = os.path.join(env['ENV']['MIRANDMORE_HOME'],'src','sconstructs')
 env['SCONSCRIPT_HOME'] = SCONSCRIPT_HOME
 env['MIRANDMORE_BIN'] = os.path.join(env['ENV']['MIRANDMORE_HOME'],'bin')
@@ -525,7 +535,7 @@ results_gff_sources = [summary_tables[1],
                        mirandmore_annotation[1][0]] 
 #'raw_variants.txt','hairpin.extended.gff3'
 
-results_gff_cmd = '''grep -v "^pre" ${SOURCES[0]} | '''\
+results_gff_cmd = '''tail -n +2 ${SOURCES[0]} | '''\
                   '''cut -f1,2,4,5 | '''\
                   '''squish_srnas.py -i - | '''\
                   '''gff2maturetable.py -r -g ${SOURCES[1]} -m - | '''\

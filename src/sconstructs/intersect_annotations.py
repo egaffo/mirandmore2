@@ -76,8 +76,10 @@ results.append(dirty_gff)
 # The selected precursors and matures are concatenated to the gff file with the known annotations without the header.
 sources = [dirty_gff, known_gff]
 target = basename + ".gff3"
-cmdLine = '''grep 'miRNA_primary_transcript' ${SOURCES[0]} | sed 's@.*ID=\([^;]*\).*@\\1($|;)@'| '''\
-		  '''grep -E -f - ${SOURCES[0]}| cat <(grep -v '^#' ${SOURCES[1]}) - | '''\
+## no novel precursor left after the intersection is not an error:
+## let the greps return no lines
+cmdLine = '''{ grep 'miRNA_primary_transcript' ${SOURCES[0]} || true; } | sed 's@.*ID=\([^;]*\).*@\\1($|;)@'| '''\
+		  '''{ grep -E -f - ${SOURCES[0]} || true; } | cat <(grep -v '^#' ${SOURCES[1]}) - | '''\
           '''sort -k1,1 -k4,4n -k5,5rn > $TARGET'''
 annotations_gff = env.Command(target, sources, cmdLine)
 results.append(annotations_gff)
@@ -115,7 +117,8 @@ results.append(all_leftovers_gff)
 
 sources = [all_leftovers_gff, predicted_gff, mature_leftovers_gff]
 target = basename + "_stats.txt"
-cmdLine = '''echo -n "novel_precursors\t" > ${TARGET} ; '''\
+## counting with grep | wc -l: zero matches is a valid count
+cmdLine = '''set +o pipefail; echo -n "novel_precursors\t" > ${TARGET} ; '''\
           '''grep -v -f ${SOURCES[0]} ${SOURCES[1]}| grep miRNA_primary_transcript | wc -l >> ${TARGET} ; '''\
           '''echo -n "novel_matures\t" >> ${TARGET} ; '''\
           '''grep -v -f ${SOURCES[0]} ${SOURCES[1]}| grep 'miRNA[^_]' | wc -l >> ${TARGET} ; '''\
