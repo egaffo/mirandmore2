@@ -738,11 +738,27 @@ class PreSummary:
     #    return _dict
 
     def populate(self, rnas):
+        '''Assign the read packs (rna objects) to the precursor elements.
+
+        A pack that cannot be assigned is skipped and its error returned:
+        it must not prevent the assignment of the packs still in the stack
+        (previously the first error aborted the whole precursor).
+
+        Returns the list of AssignmentError/TwoMatureAssignmentError raised.
+        '''
+        errors = []
         for rna_ in rnas:
-            self.assign(rna_)
+            try:
+                self.assign(rna_)
+            except (AssignmentError, TwoMatureAssignmentError) as e:
+                errors.append(e)
         while self.stack:
             rna_ = self.stack.pop()
-            self.assign_from_stack(rna_)
+            try:
+                self.assign_from_stack(rna_)
+            except (AssignmentError, TwoMatureAssignmentError) as e:
+                errors.append(e)
         
         self.clean()
+        return errors
         #self.data = self.as_dict()

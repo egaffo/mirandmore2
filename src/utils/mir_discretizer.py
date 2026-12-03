@@ -76,18 +76,18 @@ class Processor:
                                             self.SISTER_OVERHANG_LEN, 
                                             self.SISTER_MATCHES_THRESHOLD,
                                             self.ALLOWED_OVERHANG)
+                ## populate() returns the errors of the read packs that could
+                ## not be assigned; the other packs are assigned anyway
                 try:
-                    presummary.populate(rna_generator(pre_blob, self.NEW_RNA_OBJECT_THRESHOLD))
-                except AssignmentError as e:
-                    #log.write(e.message + "\n")
-                    log.write(str(e) + "\n")
-                    with_assignment_issues += 1
-                except TwoMatureAssignmentError as e:
-                    #log.write(e.message + "\n")
-                    log.write(str(e) + "\n")
-                    with_assignment_issues += 1
+                    errors = presummary.populate(rna_generator(pre_blob, self.NEW_RNA_OBJECT_THRESHOLD))
+                except (AssignmentError, TwoMatureAssignmentError) as e:
+                    errors = [e]
                 finally:
                     presummary.clean()
+
+                for e in errors:
+                    log.write(str(e) + "\n")
+                with_assignment_issues += len(errors)
                 
                 self.data[name] = presummary
             log.write("%d rna objects with assignment issues\n" % with_assignment_issues)
