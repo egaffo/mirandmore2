@@ -28,6 +28,8 @@ except NameError:
 # -i FILE input file
 # -o FILE output file
 # -z compressed output
+env.SetDefault(MIN_LEN = 15)
+
 target = env['SAMPLE'] + ".tfq.gz"
 report = env['SAMPLE'] + "_trimming_report.txt"
 
@@ -37,7 +39,7 @@ if File(env['READS']).path.endswith('.gz'):
 
 trimmed_cmd = trimmed_cmd_prefix + ''' ${SOURCE} | '''\
               '''fastx_clipper -a $ADAPTER -Q $QUALITY_ENCODING '''\
-              '''-v  -l 15  -c '''\
+              '''-v  -l $MIN_LEN  -c '''\
               '''-z -i - -o ${TARGETS[0]} > ${TARGETS[1]}'''
 trimmed =  env.Command([target, report], 
                         env['READS'], 

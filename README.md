@@ -142,6 +142,9 @@ MRD_SCORE_THRESHOLD: score threshold for miRDeep2 precursors
 MAX_LEN_FILTER: maximum length allowed for reads
     default: 30
 
+MIN_LEN_FILTER: minimum length allowed for reads (after adapter trimming, if any). Shorter and empty reads are discarded, also when NOADAPTER is set
+    default: 15
+
 MEAN_QUAL_FILTER: mean Phred read quality. Mean across all base qualities of the read.
     default: 30
 

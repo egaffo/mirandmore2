@@ -9,6 +9,8 @@ except NameError:
     vars = Variables('vars.py')
     vars.Add('MAX_LEN_FILTER', 'Maximum length of the reads. Longer reads '\
                                'will be discarded or stored in a file', '30')
+    vars.Add('MIN_LEN_FILTER', 'Minimum length of the reads. Shorter '\
+                               'and empty reads will be discarded', '15')
     vars.Add('LONG_READS_FILE', 'The file where to store reads discarded '\
                                 'because of length too large. Leave empty '\
                                 'if yo do not want to store discarded reads', '')
@@ -37,7 +39,7 @@ if not env['LONG_READS_FILE'] == '':
     targets.append(env['LONG_READS_FILE'])
 
 filtered_cmd = filtered_cmd + \
-               '''-l $MAX_LEN_FILTER -q $MEAN_QUAL_FILTER '''\
+               '''-l $MAX_LEN_FILTER -m $MIN_LEN_FILTER -q $MEAN_QUAL_FILTER '''\
                '''-e $QUALITY_ENCODING -r ${TARGETS[1]} -p 20 '''\
                '''-o ${TARGETS[0]} $(-j $CPUS $) '''
 

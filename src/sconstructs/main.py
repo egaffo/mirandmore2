@@ -41,6 +41,8 @@ vars.Add('SPECIES','Species analyzed','hsa')
 
 ## filter_trimmed.py parameters
 vars.Add('MAX_LEN_FILTER','max len filter',30)
+vars.Add('MIN_LEN_FILTER','Minimum read length (after adapter trimming, if any). '\
+         'Shorter and empty reads are discarded', 15)
 vars.Add('MEAN_QUAL_FILTER','mean qual filter',30)
 
 ## genome sequence in fasta format
@@ -205,6 +207,7 @@ for sample in sorted(samples.keys()):
         env_trim = env.Clone()
         env_trim['READS'] = readset
         env_trim['SAMPLE'] = sample
+        env_trim['MIN_LEN'] = env['MIN_LEN_FILTER']
         offset2enc = {'phred':33, 'solexa':64}
         env_trim.Replace(QUALITY_ENCODING = offset2enc[env['QUALITY_ENCODING']])
 
