@@ -397,6 +397,13 @@ bowtie_indexes.append(genome_bowtie_index)
 Clean('.', ext_hairpins_index_dir)
 
 ## QUANTIFY MIRNA EXPRESSION FOR EACH SAMPLE
+## Table of all the small RNAs (known miRs, moRs, loops, new sister miRs)
+## found in any sample: each sample's reads are assigned to this common
+## table. Its builder is defined below, after the samples' discovery step.
+merged_mature_table = File(os.path.join(mirandmore_dbs_dir, 'srna_elements',
+                                        'mature-table-with-new.txt'))
+env['MERGED_MATURE_TABLE'] = merged_mature_table
+
 quantify_results = {}
 for sample in sorted(samples.keys()):
 
@@ -512,6 +519,14 @@ if env['NON_MIRNAS']:
 #
 #Clean('.', read_quality_stats_dir)
 
+
+## MERGE THE SMALL RNAS FOUND IN THE SAMPLES INTO A SINGLE TABLE
+merged_mature_table_cmd = 'pre_summary_to_mature_table.py -m ${SOURCES[0]} '\
+                          '-o ${TARGET} -p ${SOURCES[1:]}'
+env.Command(merged_mature_table,
+            [env['MATURE_TABLE']] + [quantify_results[s]['TABLES'][1]
+                                     for s in sorted(samples.keys())],
+            merged_mature_table_cmd)
 
 env['MIR_TABLES'] = [items['TABLES'][0] for items in list(quantify_results.values())]
 

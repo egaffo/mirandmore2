@@ -156,12 +156,11 @@ Clean('.', table_dir)
 
 ##############################
 ## Include moRNAs and new sister miRNAs in unfiltered variants:
-new_matures_table_source = [tables[1], env['MATURE_TABLE']]
-new_matures_table_target = os.path.join(table_dir, 'mature-table-with-new.txt')
-new_matures_table_cmd = 'pre_summary_to_mature_table.py -p ${SOURCES[0]} -m ${SOURCES[1]} -o ${TARGET}'
-new_matures_table = env.Command(new_matures_table_target, 
-                                new_matures_table_source, 
-                                new_matures_table_cmd)
+## the table of the small RNAs (known miRs plus the moRs, loops and new
+## sister miRs found in any sample) is built once for all the samples
+## from their _pre_summary.blob files (see main.py), so that every sample
+## is quantified on the same set of small RNAs.
+new_matures_table = [env['MERGED_MATURE_TABLE']]
 
 ## process_algn.py alignments extended_mature_table.txt -> variants_pre.blob
 unfiltered_variants_dir = 'unfiltered_variants'
