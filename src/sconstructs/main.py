@@ -325,7 +325,7 @@ else:
                            '''Name=\(.\+\)/\\2\\1Name=\\2/" '''\
                            '''| bedtools getfasta -s -name -fi '''\
                            '''${SOURCES[0]} -bed - |'''\
-                           '''sed -r "s@::.+:[0-9]+-[0-9]+\([-+]\)@@" - >${TARGET}'''
+                           '''sed -E 's/^>([^:(]+).*/>\\1/' - >${TARGET}'''
     
     precursors_fasta_sources = [File(env['GENOME']), env['GFF_FILE']]
     precursors_fasta_target = os.path.join(mirandmore_dbs_dir, 'hairpins.fa')

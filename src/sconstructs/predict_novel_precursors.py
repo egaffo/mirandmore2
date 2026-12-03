@@ -106,7 +106,7 @@ merged_precursors_fasta_cmd = '''grep miRNA_primary_transcript ${SOURCES[1]}| ''
                               '''Name=\(.\+\)/\\2\\1Name=\\2/" '''\
                               '''| bedtools getfasta -s -name -fi '''\
                               '''${SOURCES[0]} -bed - |'''\
-                              '''sed -r "s@::.+:[0-9]+-[0-9]+\([-+]\)@@" - >${TARGET}'''
+                              '''sed -E 's/^>([^:(]+).*/>\\1/' - >${TARGET}'''
 
 merged_precursors_fasta_sources = [File(env['GENOME']), merged_annotations[1]]
 merged_precursors_fasta_target = 'hairpins.fa'
@@ -120,7 +120,7 @@ merged_matures_fasta_cmd = '''grep "miRNA\s" ${SOURCES[1]}| '''\
                               '''Name=\([^;]\+\)/\\2\\1Name=\\2/" '''\
                               '''| bedtools getfasta -s -name -fi '''\
                               '''${SOURCES[0]} -bed - |'''\
-                              '''sed -r "s@::.+:[0-9]+-[0-9]+\([-+]\)@@" - >${TARGET}'''
+                              '''sed -E 's/^>([^:(]+).*/>\\1/' - >${TARGET}'''
 
 merged_matures_fasta = env.Command('matures.fa', 
                                       [File(env['GENOME']), merged_annotations[1]], 

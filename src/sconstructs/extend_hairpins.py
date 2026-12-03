@@ -42,12 +42,11 @@ extended_pre_coordinates = env.Command('hairpin.extended.gff3',
 fastas_cmd = '''grep miRNA_primary_transcript ${SOURCES[1]} | '''\
              '''sed "s/miRNA_primary_transcript\(.\+\)Name=\(.\+\)/\\2\\1Name=\\2/" '''\
              ''' | bedtools getfasta -s -name -fi ${SOURCES[0]} -bed - | '''\
-             '''sed "s_([-+]*)__" > ${TARGET} '''
-            ## bedtools v2.27 adds -name and -name+ options. The next cmd fixes FASTA
-            ## names for -name option
-
-            # '''sed -r "s@::.+:[0-9]+-[0-9]+\([-+]\)@@" - >${TARGET}''' 
-	        ## The last sed removes ::<chrom>:<start>-<end> added to the names by bedtools getfasta
+             '''sed -E 's/^>([^:(]+).*/>\\1/' > ${TARGET} '''
+            ## The last sed keeps only the feature name in the FASTA headers.
+            ## 'bedtools getfasta -s -name' writes 'name(+)' in v2.27-2.29.0 but
+            ## 'name::chrom:start-end(+)' in v2.26 and v2.29.1+, which made the
+            ## precursor names unmatchable with the mature table (empty results).
 
 fastas = env.Command('hairpin.extended.fa', 
                      [GENOME_FASTA, extended_pre_coordinates], 
