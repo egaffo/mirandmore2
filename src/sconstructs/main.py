@@ -191,6 +191,24 @@ mirandmore_align_uniques           = 'align_uniques.py'
 mirandmore_serialize_uniques_align = 'serialize_uniques_align.py'
 
 results          = {} ## dict (of dicts) to store results of each sample analysis 
+
+## A unique 3-character prefix for each sample's collapsed read names
+## (PREFIX_N_xCOUNT, the miRDeep2 format). The reads of all the samples are
+## pooled for the novel precursor prediction and miRDeep2 identifies reads
+## by name: the former prefix (last 3 characters of the sample name, e.g.
+## 'ep1' for both 'ctrl_rep1' and 'trt_rep1') produced colliding names.
+def base36(n, width = 3):
+    digits = '0123456789abcdefghijklmnopqrstuvwxyz'
+    code = ''
+    for i in range(width):
+        n, r = divmod(n, 36)
+        code = digits[r] + code
+    return code
+
+if len(samples) > 36**3:
+    print('ERROR: too many samples (max ' + str(36**3) + ')')
+    Exit(1)
+read_id_prefixes = dict((s, base36(i)) for i, s in enumerate(sorted(samples.keys())))
 new_matures_gffs = [] ## list of new mature annotation files (one per sample)
 
 for sample in sorted(samples.keys()):
@@ -269,6 +287,7 @@ for sample in sorted(samples.keys()):
     env_collapse = env.Clone()
     env_collapse['READS2COLLAPSE'] = filtered[0]
     env_collapse['SAMPLE'] = sample
+    env_collapse['READ_ID_PREFIX'] = read_id_prefixes[sample]
     collapsed = SConscript(os.path.join(aligned_uniques_dir, mirandmore_collapse),
                            variant_dir = aligned_uniques_dir, 
 			   src_dir = SCONSCRIPT_HOME,

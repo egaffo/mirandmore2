@@ -32,10 +32,13 @@ except NameError:
     
     Help(vars.GenerateHelpText(env))
     
+## READ_ID_PREFIX is set by main.py to a prefix unique to each sample
+env.SetDefault(READ_ID_PREFIX = '${SAMPLE[-3:].replace("-", "_")}')
+
 target = env['SAMPLE'] + "_uniques.fa"
 collapsed = env.Command(target,
                         env['READS2COLLAPSE'],
                         """fastq_to_uniques_fasta.py -i ${SOURCE} """\
-                        """-b '${SAMPLE[-3:].replace("-", "_")}' -o ${TARGET}""")
+                        """-b '$READ_ID_PREFIX' -o ${TARGET}""")
 Return('collapsed')
 
