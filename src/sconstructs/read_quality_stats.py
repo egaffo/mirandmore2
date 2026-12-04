@@ -39,7 +39,7 @@ except NameError:
 # to name the output HTML and ZIP files
 readset_basename = re.sub('\.fq$|\.fastq$', '', re.sub('\.gz$', '', File(env['READS']).name))
 
-fastqc_quality_cmd = 'fastqc $SOURCE -o ${TARGETS[0].dir} > ${TARGETS[2]} 2> ${TARGETS[3]}' 
+fastqc_quality_cmd = 'fastqc $SOURCE --outdir ${TARGETS[0].dir} > ${TARGETS[2]} 2> ${TARGETS[3]}' 
 fastqc_html_target = readset_basename + '_fastqc.html'
 fastqc_zip_target = readset_basename + '_fastqc.zip'
 
