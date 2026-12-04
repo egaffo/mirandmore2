@@ -7,10 +7,11 @@
 ARG BASE_IMAGE=debian:bookworm-slim
 FROM ${BASE_IMAGE}
 
-LABEL maintainer="Enrico Gaffo <enrico.gaffo@gmail.com>" \
+LABEL maintainer="Enrico Gaffo <enrico.gaffo@unipd.it>" \
       org.opencontainers.image.title="miR&moRe2" \
       org.opencontainers.image.description="Characterize microRNAs and microRNA-offset RNAs from small RNA-seq data" \
-      org.opencontainers.image.source="https://github.com/egaffo/mirandmore2"
+      org.opencontainers.image.source="https://github.com/egaffo/mirandmore2" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later"
 
 ARG MICROMAMBA_VERSION=2.10.0
 ARG MIRDEEP2_VERSION=0.1.2
