@@ -19,7 +19,7 @@ Options:
   -o DIR           where to save the image archive and the logs (default docker/build)
   --no-save        do not export the image to a .tar archive
   --no-tests       do not run the regression tests during the build
-  --unlocked       solve docker/environment.yml again instead of using the lock file
+  --unlocked       solve environment.yml (repository root) again instead of using the lock file
   --no-cache       rebuild every layer (docker build --no-cache)
   --allow-dirty    build even with uncommitted changes
   -y               do not ask for confirmation

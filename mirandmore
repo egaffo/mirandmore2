@@ -1,9 +1,54 @@
 #!/bin/bash
-## major.minor version of the Python interpreter that runs the pipeline scripts
-## (the former "python --version | sed" parsing returned "3.1" for Python 3.10+)
-PYTHON_VERSION=$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')
-export MIRANDMORE_HOME=$(dirname $(readlink -f $0))
-export PYTHONPATH=$MIRANDMORE_HOME/lib:$MIRANDMORE_HOME/lib/python$PYTHON_VERSION/site-packages:$PYTHONPATH
-export PATH=$MIRANDMORE_HOME/bin:$PATH
-export R_LIBS=$MIRANDMORE_HOME/tools/R_libs
-scons -f $MIRANDMORE_HOME/src/sconstructs/main.py $1
+## miR&moRe2 launcher: runs the pipeline (SCons) in the current directory,
+## the project directory with vars.py and meta.csv.
+##
+## usage: mirandmore [SCONS_OPTIONS]   e.g. mirandmore -j 4
+##        mirandmore -h | --help       list the vars.py parameters
+##        mirandmore --version
+##
+## The pipeline's own scripts are found in src/utils and lib/ next to this
+## launcher (also when it is called through a symbolic link, as in a conda
+## installation). The other tools must be on the PATH, e.g. in the conda
+## environment. bin/ and tools/R_libs, made by the deprecated install_mnm2,
+## are used only for tools not found there.
+
+MIRANDMORE_HOME=$(dirname "$(readlink -f "$0")")
+export MIRANDMORE_HOME
+
+case "${1:-}" in
+    --version|-V)
+        echo "miR&moRe2 $(cat "$MIRANDMORE_HOME/VERSION" 2> /dev/null || echo unknown)"
+        exit 0 ;;
+esac
+
+export PYTHONPATH=$MIRANDMORE_HOME/lib${PYTHONPATH:+:$PYTHONPATH}
+export PATH=$MIRANDMORE_HOME/src/utils:$PATH
+
+## installations made with the deprecated install_mnm2: tools linked in
+## bin/, Python packages installed with pip --user, R packages in
+## tools/R_libs. Used only as a fallback: the tools of the active conda
+## environment come first.
+if [ -d "$MIRANDMORE_HOME/bin" ]; then
+    export PATH=$PATH:$MIRANDMORE_HOME/bin
+fi
+PYTHON_VERSION=$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2> /dev/null)
+if [ -n "$PYTHON_VERSION" ] && [ -d "$MIRANDMORE_HOME/lib/python$PYTHON_VERSION/site-packages" ]; then
+    export PYTHONPATH=$PYTHONPATH:$MIRANDMORE_HOME/lib/python$PYTHON_VERSION/site-packages
+fi
+if [ -d "$MIRANDMORE_HOME/tools/R_libs" ]; then
+    export R_LIBS=${R_LIBS:+$R_LIBS:}$MIRANDMORE_HOME/tools/R_libs
+fi
+
+## v0.2 took the SCons options as one argument (mirandmore "-j 2"): split
+## such an argument into words, as v0.2 did
+args=()
+for arg in "$@"; do
+    if [[ "$arg" == -* && "$arg" == *" "* ]]; then
+        read -r -a words <<< "$arg"
+        args+=("${words[@]}")
+    else
+        args+=("$arg")
+    fi
+done
+
+exec scons -f "$MIRANDMORE_HOME/src/sconstructs/main.py" "${args[@]}"

@@ -14,9 +14,8 @@ LABEL maintainer="Enrico Gaffo <enrico.gaffo@unipd.it>" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 
 ARG MICROMAMBA_VERSION=2.10.0
-ARG MIRDEEP2_VERSION=0.1.2
 # lock: exact versions from docker/conda-linux-64.lock (reproducible)
-# yml:  solve docker/environment.yml again (latest compatible versions)
+# yml:  solve environment.yml again (latest compatible versions)
 ARG CONDA_SPEC=lock
 ARG RUN_TESTS=1
 ARG GIT_COMMIT=unknown
@@ -27,10 +26,10 @@ ENV MAMBA_ROOT_PREFIX=/opt/conda \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8
 
-# System packages: certificates and tools to fetch micromamba and miRDeep2;
-# Perl at /usr/bin/perl, which the miRDeep2 scripts use in their shebang.
+# System packages: certificates and tools to fetch micromamba. Everything
+# else, Perl included, comes from conda.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl bzip2 perl procps \
+        ca-certificates curl bzip2 procps \
     && rm -rf /var/lib/apt/lists/*
 
 RUN curl -fsSL "https://conda.anaconda.org/conda-forge/linux-64/micromamba-${MICROMAMBA_VERSION}-0.tar.bz2" \
@@ -39,7 +38,7 @@ RUN curl -fsSL "https://conda.anaconda.org/conda-forge/linux-64/micromamba-${MIC
 
 # Conda environment. Copied before the source code, so that changing the
 # code does not rebuild this layer.
-COPY docker/environment.yml docker/conda-linux-64.lock /tmp/conda/
+COPY environment.yml docker/conda-linux-64.lock /tmp/conda/
 RUN set -e; \
     if [ "${CONDA_SPEC}" = "lock" ]; then \
         micromamba create -y -n mnm2 -f /tmp/conda/conda-linux-64.lock; \
@@ -50,32 +49,20 @@ RUN set -e; \
     rm -rf /tmp/conda
 ENV PATH="/opt/conda/envs/mnm2/bin:${PATH}"
 
-# miRDeep2 scripts (Perl, nothing to compile), same release as install_mnm2.
-RUN mkdir -p /opt/mirdeep2 \
-    && curl -fsSL "https://github.com/rajewsky-lab/mirdeep2/archive/refs/tags/v${MIRDEEP2_VERSION}.tar.gz" \
-        | tar -xz --strip-components=1 -C /opt/mirdeep2 \
-    && test -x /opt/mirdeep2/src/miRDeep2_core_algorithm.pl
-
 ENV APP_NAME=mirandmore2
 COPY . /${APP_NAME}
 WORKDIR /${APP_NAME}
 
-# What install_mnm2 does besides installing tools: link the pipeline scripts
-# and the miRDeep2 scripts in bin/. Then record the tool versions.
-RUN set -e; mkdir -p bin; cd bin; \
-    ln -sf ../src/utils/* .; \
-    for s in convert_bowtie_output.pl excise_precursors_iterative_final.pl \
-             parse_mappings.pl miRDeep2_core_algorithm.pl; do \
-        ln -sf /opt/mirdeep2/src/$s .; done; \
-    cd ..; \
+# Record the tool versions. The launcher puts src/utils on the PATH: no
+# links to make (miRDeep2 comes from the bioconda mirdeep2 package).
+RUN set -e; \
     { echo "miR&moRe2 ${GIT_DESCRIBE} (commit ${GIT_COMMIT})"; \
-      echo "miRDeep2 scripts v${MIRDEEP2_VERSION}"; \
       echo; micromamba list -n mnm2 \
-        | grep -E '^\s*(python|numpy|htseq|biopython|cutadapt|scons|bowtie|bedtools|samtools|viennarna|fastqc|fastx_toolkit|openjdk|r-base|r-data.table|r-plyr|r-getopt|r-optparse)\s'; \
+        | grep -E '^\s*(python|numpy|htseq|biopython|cutadapt|scons|bowtie|bedtools|samtools|viennarna|fastqc|mirdeep2|perl|openjdk|r-base|r-data.table|r-plyr|r-getopt|r-optparse)\s'; \
     } > /${APP_NAME}/TOOL_VERSIONS.txt; \
     cat /${APP_NAME}/TOOL_VERSIONS.txt
 
-ENV PATH="/${APP_NAME}:/${APP_NAME}/bin:${PATH}" \
+ENV PATH="/${APP_NAME}:${PATH}" \
     MNM2_COMMIT=${GIT_COMMIT} \
     MNM2_VERSION=${GIT_DESCRIBE}
 LABEL org.opencontainers.image.revision="${GIT_COMMIT}" \

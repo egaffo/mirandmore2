@@ -149,7 +149,7 @@ def maturetable2gff(mature_table, gff, prefix):
         if derives_from in pre_id2name:
             known_matures[(pre_id2name[derives_from], name)] = f
 
-    if mature_table is '-':
+    if mature_table == '-':
         mt = sys.stdin
     else:
         mt = open(mature_table, 'r')

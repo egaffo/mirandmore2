@@ -1,0 +1,69 @@
+{% set name = "mirandmore2" %}
+{% set version = "0.3.0" %}
+{# sha256 of the GitHub archive of the v{{ version }} tag:
+   curl -sL https://github.com/egaffo/mirandmore2/archive/refs/tags/v0.3.0.tar.gz | sha256sum #}
+{% set sha256 = "REPLACE_WITH_THE_SHA256_OF_THE_RELEASE_ARCHIVE" %}
+
+package:
+  name: {{ name }}
+  version: {{ version }}
+
+source:
+  url: https://github.com/egaffo/mirandmore2/archive/refs/tags/v{{ version }}.tar.gz
+  sha256: {{ sha256 }}
+
+build:
+  number: 0
+  noarch: generic
+  run_exports:
+    - {{ pin_subpackage(name, max_pin="x.x") }}
+
+requirements:
+  # The same packages as environment.yml (tests/test_units.py checks it)
+  run:
+    - python >=3.10
+    - numpy >=2
+    - htseq
+    - biopython
+    - cutadapt
+    - scons >=4
+    - bowtie 1.3.1
+    - bedtools >=2.31
+    - samtools
+    - viennarna
+    - fastqc
+    - mirdeep2 2.0.1.3
+    - r-base >=4.3
+    - r-data.table
+    - r-plyr
+    - r-getopt
+    - r-optparse
+
+test:
+  commands:
+    - mirandmore --version | grep -F "{{ version }}"
+    - mirandmore -h | grep -q MIN_MORNA_LEN
+    - for s in convert_bowtie_output.pl excise_precursors_iterative_final.pl parse_mappings.pl miRDeep2_core_algorithm.pl; do command -v $s; done
+    # unit tests and one end-to-end run on a small synthetic project (about 10 s)
+    - $PREFIX/share/{{ name }}/tests/run_tests.sh default
+
+about:
+  home: https://github.com/egaffo/mirandmore2
+  dev_url: https://github.com/egaffo/mirandmore2
+  doc_url: https://github.com/egaffo/mirandmore2/blob/v{{ version }}/README.md
+  license: GPL-3.0-or-later
+  license_family: GPL3
+  license_file: LICENSE
+  summary: Characterize microRNAs, microRNA-offset RNAs (moRNAs) and their isoforms from small RNA-seq data
+  description: |
+    miR&moRe2 quantifies known and novel microRNAs, microRNA-offset RNAs
+    (moRNAs), loops and isomiRs from small RNA-seq reads (FASTQ), a
+    reference genome (FASTA or a Bowtie index) and the miRBase annotation
+    (GFF3). Run `mirandmore` in a project directory with vars.py and
+    meta.csv; `mirandmore -h` lists the parameters.
+
+extra:
+  identifiers:
+    - doi:10.3390/ijms21051754
+  recipe-maintainers:
+    - egaffo

@@ -22,7 +22,7 @@ if __name__ == '__main__':
                         help = "A GFF3 file")
     args = parser.parse_args()
     
-    if args.input is '-':
+    if args.input == '-':
         f = sys.stdin
     else:
         f = open(args.input, 'r')

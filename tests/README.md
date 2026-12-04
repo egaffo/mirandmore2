@@ -9,8 +9,8 @@ pytest tests/                         # unit tests only, with pytest
 
 The unit tests need Python only (`test_filter_trimmed` also needs HTSeq and
 is skipped without it). The end-to-end tests run the whole pipeline through
-the `mirandmore` launcher, so they need a complete installation
-(`./install_mnm2`); `run_tests.sh` first checks that the tools, HTSeq,
+the `mirandmore` launcher, so they need all the dependencies (the conda
+environment, see the main README); `run_tests.sh` first checks that the tools, HTSeq,
 Biopython and the R packages are available. They take less than a minute.
 
 Each end-to-end case builds a project in a new temporary directory, deleted
@@ -42,6 +42,12 @@ Utilities (`src/utils`):
 - `gff2maturetable.py -r` reports every locus of paralogous miRNAs
 - `filter_trimmed.py` read filters: mean quality (no integer overflow with
   NumPy >= 2), empty and short reads, long reads, parallel jobs
+
+Packaging:
+
+- `environment.yml` and the conda recipe (`conda/recipe/meta.yaml`) list the
+  same dependencies, and the recipe has the version in `VERSION` (skipped in
+  an installed package, which has neither file)
 
 ## End-to-end tests
 

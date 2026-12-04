@@ -1,10 +1,12 @@
 # Read by BuildKit for `docker build -f docker/Dockerfile .` (context = repo root).
-# Keeps host build products out of the image: the installer rebuilds them.
+# Keeps local files and build products out of the image: the conda
+# environment replaces bin/, tools/ and lib/python*/ (made by install_mnm2).
 .git
 bin/
 tools/
 lib/python*/
 docker/build/
+conda/build/
 **/.sconsign*
 **/__pycache__/
 *.pyc

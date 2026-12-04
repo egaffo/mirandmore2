@@ -6,23 +6,21 @@ This directory contains everything needed to build a Docker image of miR&moRe2 f
 |---|---|
 | `Dockerfile` | Image recipe. The build context is the repository root, not this directory. |
 | `Dockerfile.dockerignore` | Files kept out of the image (`.git`, local `bin/`, `tools/`, `lib/python*/`, archives). Read by BuildKit. |
-| `environment.yml` | Conda environment with the pipeline dependencies (conda-forge and bioconda). |
-| `conda-linux-64.lock` | Exact package versions solved from `environment.yml`, used by default so that builds are reproducible. |
+| `conda-linux-64.lock` | Exact package versions solved from `environment.yml` (at the repository root, shared with conda installations), used by default so that builds are reproducible. |
 | `build_container_withTag.sh` | Builds, tags, labels and exports the image, and writes the build logs. |
 | `build/` | Default output folder for exported images and logs (ignored by git). |
 
 The image contains:
 
-- a conda environment (`/opt/conda/envs/mnm2`) with Python 3.13, NumPy 2, HTSeq, Biopython, cutadapt, SCons, Bowtie 1.3.1, bedtools, samtools, ViennaRNA, FastQC (with Java), fastx_toolkit and R with data.table, plyr, getopt and optparse;
-- the miRDeep2 v0.1.2 scripts used by the pipeline (`/opt/mirdeep2`), run with the system Perl;
+- a conda environment (`/opt/conda/envs/mnm2`) with Python 3.13, NumPy 2, HTSeq, Biopython, cutadapt, SCons, Bowtie 1.3.1, bedtools, samtools, ViennaRNA, FastQC (with Java), miRDeep2 (bioconda `mirdeep2` 2.0.1.3; the scripts the pipeline uses are the same as in v0.1.2), Perl and R with data.table, plyr, getopt and optparse;
 - miR&moRe2 in `/mirandmore2`, with `mirandmore` on the `PATH` and `/data` as the working directory;
 - `/mirandmore2/TOOL_VERSIONS.txt`, the commit and the versions of the main tools, to cite in methods sections.
 
-Nothing is compiled during the build. `install_mnm2` is not used in the image: the conda environment replaces the tools it downloads and compiles, and the Dockerfile creates the links in `bin/` that it would create.
+Nothing is compiled during the build. The deprecated `install_mnm2` is not used: the conda environment replaces the tools it downloads and compiles.
 
 ## 1. Build the image
 
-Requirements: Docker 23 or later (BuildKit is the default builder; the script enables it in any case), internet access during the build (conda.anaconda.org and github.com), and a few GB of free disk space.
+Requirements: Docker 23 or later (BuildKit is the default builder; the script enables it in any case), internet access during the build (Docker Hub for the base image, the Debian mirrors and conda.anaconda.org), and a few GB of free disk space.
 
 1. Check out the commit you want to package and make sure it is committed:
 
@@ -92,7 +90,7 @@ When the build fails, the script prints the paths of both files and exits with D
 
 By default the image is built from `conda-linux-64.lock`, so rebuilding the same commit gives the same tool versions. To change or update the dependencies:
 
-1. Edit `environment.yml` (add a package, change a pin).
+1. Edit `environment.yml` at the repository root (add a package, change a pin), and the run requirements in `conda/recipe/meta.yaml` the same way: the unit tests check that they match.
 2. Build with a new solve: `docker/build_container_withTag.sh --unlocked --no-save --allow-dirty test`.
 3. If the tests pass, export the new lock file from that image and commit both files:
 
@@ -100,7 +98,7 @@ By default the image is built from `conda-linux-64.lock`, so rebuilding the same
    { echo "# Exact conda packages for the miR&moRe2 image (linux-64), solved from environment.yml"; \
      docker run --rm mirandmore2:test micromamba env export -n mnm2 --explicit --md5; } \
      > docker/conda-linux-64.lock
-   git add docker/environment.yml docker/conda-linux-64.lock
+   git add environment.yml docker/conda-linux-64.lock
    ```
 
 The same files can create the environment outside Docker, on Linux x86-64: `micromamba create -n mnm2 -f docker/conda-linux-64.lock` (or `conda create -n mnm2 --file docker/conda-linux-64.lock`).
@@ -149,7 +147,7 @@ docker run --rm \
 
 - `-u $(id -u):$(id -g)` makes the output files belong to you instead of root.
 - `:ro` mounts the references read-only. This works only if the genome FASTA already has its `.fai` index next to it: bedtools creates the index on first use, and fails on a read-only mount. Run `samtools faidx hg38.fa` once, or drop `:ro`. If miR&moRe2 must build the Bowtie genome index, it writes it into the project directory, which is writable.
-- Parallel jobs are passed as for a native installation: `mirandmore "-j 2"`. Balance `-j` with `CPUS` in `vars.py` (see the main `README.md`). Docker can also cap resources with `--cpus 16 --memory 32g`.
+- Parallel jobs are passed as for a native installation: `mirandmore -j 2`. Balance `-j` with `CPUS` in `vars.py` (see the main `README.md`). Docker can also cap resources with `--cpus 16 --memory 32g`.
 - For a long run, add `-d --name mnm2_myproject` to run in the background, and follow it with `docker logs -f mnm2_myproject`.
 
 To open a shell in the container, for example to inspect a failed run:
@@ -203,7 +201,6 @@ With Singularity, replace `apptainer` with `singularity`; the options are the sa
 | The build fails | Open `docker/build/mirandmore2_<tag>_errors.log` and look at the first error, not the last: later errors are often consequences. |
 | `micromamba create` fails to download a package | A network or proxy problem during the build, or (rarely) a package removed from the channel. Retry; if it persists, rebuild with `--unlocked` and update the lock file. |
 | `micromamba create` cannot solve the environment (with `--unlocked`) | A pin in `environment.yml` has no matching package for Python 3.13. Relax the pin. |
-| The download of miRDeep2 fails | github.com is not reachable from the build. Check the proxy settings of the Docker daemon. |
 | The build fails in `tests/run_tests.sh` | The image does not reproduce the expected results. The end of each test's `run.log` is printed in the build log, after the test summary. For more detail, build with `--no-tests`, open a shell in the image (`docker run --rm -it mirandmore2:<tag> bash`) and run `/mirandmore2/tests/run_tests.sh`; the test projects are kept in `/tmp/mnm2_tests.*`. |
 | `tests/run_tests.sh not found` | The checked-out commit predates the regression tests. Build a commit that has them, or use `--no-tests`. |
 | The image is much larger than expected, or contains host binaries | The build used the legacy builder, which ignores `docker/Dockerfile.dockerignore`. Use Docker 23 or later, or set `DOCKER_BUILDKIT=1`. |

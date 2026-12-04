@@ -11,7 +11,7 @@ The precursor tests use a 140-nt (extended) precursor folded as:
 flank 1-30, 5p arm 31-52 paired with the 3p arm 88-109, loop 53-87,
 flank 110-140. Read packs are given as (start, end, read count).
 """
-import os, sys, pickle, subprocess, tempfile, unittest
+import os, re, sys, pickle, subprocess, tempfile, unittest
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 MIRANDMORE_HOME = os.path.dirname(TESTS_DIR)
@@ -277,6 +277,47 @@ def test_filter_trimmed():
                  '1 reads were > 30 nt long',
                  '2 reads discarded because empty or < 15 nt long']:
         assert line in report, report
+
+
+def _requirements(lines):
+    '''{package: version constraint} from YAML list items ("- name spec"),
+    with the constraint written without spaces and "=1.2" written "1.2".'''
+    reqs = {}
+    for line in lines:
+        item = line.split('#')[0].strip()
+        if not item.startswith('- '):
+            continue
+        item = item[2:].strip()
+        name = re.match(r'[A-Za-z0-9_.\-]+', item).group(0)
+        spec = item[len(name):].replace(' ', '')
+        if spec.startswith('=') and not spec.startswith('=='):
+            spec = spec[1:]
+        reqs[name] = spec
+    return reqs
+
+
+def test_conda_recipe_in_sync():
+    '''environment.yml and the conda recipe list the same dependencies,
+    with the same constraints (except for Python), and the recipe has the
+    version in VERSION. Skipped in an installed package (no recipe).'''
+    env_file = os.path.join(MIRANDMORE_HOME, 'environment.yml')
+    recipe_file = os.path.join(MIRANDMORE_HOME, 'conda', 'recipe', 'meta.yaml')
+    if not (os.path.exists(env_file) and os.path.exists(recipe_file)):
+        raise unittest.SkipTest('no environment.yml or conda recipe')
+    env_lines = open(env_file).read().split('\n')
+    env = _requirements(env_lines[env_lines.index('dependencies:') + 1:])
+    recipe = open(recipe_file).read()
+    run = recipe.split('\n  run:\n', 1)[1].split('\n\n', 1)[0].split('\n')
+    run = _requirements(run)
+    assert sorted(env) == sorted(run), \
+        'only in environment.yml: %s; only in the recipe: %s' % \
+        (sorted(set(env) - set(run)), sorted(set(run) - set(env)))
+    differ = [p for p in env if p != 'python' and env[p] != run[p]]
+    assert not differ, 'different constraints: ' + \
+        ', '.join('%s %r vs %r' % (p, env[p], run[p]) for p in differ)
+    version = open(os.path.join(MIRANDMORE_HOME, 'VERSION')).read().strip()
+    assert '{%% set version = "%s" %%}' % version in recipe, \
+        'the recipe version is not the one in VERSION (%s)' % version
 
 
 TESTS = [f for name, f in list(globals().items()) if name.startswith('test_') and callable(f)]

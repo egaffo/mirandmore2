@@ -8,7 +8,7 @@ def squish(mat):
     
     precursors_pos = defaultdict(lambda: defaultdict(dict))
     
-    if mat is '-':
+    if mat == '-':
         m = sys.stdin
     else:
         m = open(mat, 'r')

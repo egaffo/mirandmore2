@@ -8,6 +8,35 @@ the reported counts. **Results differ from v0.2.3**: read "Changes to the
 results" before comparing with earlier runs. Some `vars.py` files that
 v0.2.3 accepted now stop the run with an error (see "Configuration").
 
+### Installation
+
+- Install with conda: a bioconda package `mirandmore2` (recipe in
+  `conda/recipe`, to be submitted to bioconda after this release), or, from a
+  git checkout, `conda env create -f environment.yml` (see README.md). The
+  Docker image is built from the same `environment.yml`.
+- miRDeep2 comes from the bioconda `mirdeep2` package (2.0.1.3, miRDeep2
+  v0.1.3); the four scripts the pipeline uses are identical to v0.1.2.
+- `install_mnm2` is deprecated and will be removed: it installs old tool
+  versions that are not tested with this release. It now warns and asks
+  for confirmation.
+- FASTX-Toolkit is no longer a dependency. `TRIMMER = 'fastxtoolkit'`
+  still works if it is installed separately, and otherwise stops with an
+  error; cutadapt is the default.
+
+### Launcher
+
+- All the arguments are passed to SCons: `mirandmore -j 4` passed only the
+  first one. The v0.2 form `mirandmore "-j 2"` still works.
+- `mirandmore -h` lists the parameters in any directory (it failed without
+  a `meta.csv`), and `mirandmore --version` prints the version (new
+  `VERSION` file).
+- The pipeline scripts are run from `src/utils`: the links in `bin/` are
+  no longer needed. `bin/` and `tools/R_libs` made by `install_mnm2` are
+  still used, but only for the tools and R packages not found in the
+  environment (they came first), and `R_LIBS` set by the user is kept (it
+  was overwritten).
+- The launcher works in paths with spaces.
+
 ### Changes to the results
 
 - All samples are quantified on the same small RNAs: the moRNAs, loops and

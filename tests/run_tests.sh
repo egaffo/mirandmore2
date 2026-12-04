@@ -7,7 +7,8 @@
 ##   --unit   only the unit tests (they need Python only)
 ##   CASE     run only these end-to-end cases (default: all, see below)
 ##
-## The end-to-end cases need a complete installation (./install_mnm2).
+## The end-to-end cases need all the dependencies (the conda environment,
+## see README.md).
 ## Environment:
 ##   MNM_TEST_DIR  where to build the test projects (default: a new
 ##                 temporary directory, deleted if every test passes)
@@ -39,8 +40,15 @@ PYTHON_VERSION=$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])') 
 ## run a command in the environment the mirandmore launcher sets (the
 ## pipeline runs get it from the launcher itself, which is tested too)
 launcher_env() {
-    PYTHONPATH=$MIRANDMORE_HOME/lib:$MIRANDMORE_HOME/lib/python$PYTHON_VERSION/site-packages${PYTHONPATH:+:$PYTHONPATH} \
-    PATH=$MIRANDMORE_HOME/bin:$PATH R_LIBS=$MIRANDMORE_HOME/tools/R_libs "$@"
+    local path=$MIRANDMORE_HOME/src/utils:$PATH
+    local pythonpath=$MIRANDMORE_HOME/lib${PYTHONPATH:+:$PYTHONPATH}
+    local r_libs=${R_LIBS:-}
+    [ -d "$MIRANDMORE_HOME/bin" ] && path=$path:$MIRANDMORE_HOME/bin
+    [ -d "$MIRANDMORE_HOME/lib/python$PYTHON_VERSION/site-packages" ] &&
+        pythonpath=$pythonpath:$MIRANDMORE_HOME/lib/python$PYTHON_VERSION/site-packages
+    [ -d "$MIRANDMORE_HOME/tools/R_libs" ] && r_libs=${r_libs:+$r_libs:}$MIRANDMORE_HOME/tools/R_libs
+    ( [ -n "$r_libs" ] && export R_LIBS=$r_libs
+      PYTHONPATH=$pythonpath PATH=$path "$@" )
 }
 
 FAILED=0
@@ -68,7 +76,7 @@ launcher_env Rscript -e 'for (p in c("data.table", "getopt", "optparse"))
     > /dev/null 2>&1 || missing="$missing R-packages(data.table,getopt,optparse)"
 if [ -n "$missing" ]; then
     echo "Cannot run the end-to-end tests, missing:$missing" >&2
-    echo "Install them with $MIRANDMORE_HOME/install_mnm2 (or run only the unit tests with --unit)" >&2
+    echo "Create the conda environment (see README.md), or run only the unit tests with --unit" >&2
     exit 2
 fi
 

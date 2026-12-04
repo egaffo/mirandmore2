@@ -1,4 +1,4 @@
-import os, csv, re, itertools, collections
+import os, csv, re, itertools, collections, shutil
 from collections import defaultdict
 
 def get_matching_nodes(nodelist, rexpression):
@@ -107,6 +107,12 @@ if unknown_args:
     Exit(1)
 
 Help(vars.GenerateHelpText(env))
+## mirandmore -h: print the parameters and stop here, before reading the
+## project files (meta.csv, the genome), so that it works in any directory
+if GetOption('help'):
+    print('miR&moRe2 parameters (set them in vars.py):\n')
+    print(vars.GenerateHelpText(env))
+    Exit(0)
 
 ## Run the commands with bash and 'set -o pipefail', so that the failure of
 ## any command in a pipeline (e.g. bowtie in 'zcat | bowtie | gzip') stops
@@ -120,7 +126,8 @@ env['SPAWN'] = _pipefail_spawn
 
 SCONSCRIPT_HOME = os.path.join(env['ENV']['MIRANDMORE_HOME'],'src','sconstructs')
 env['SCONSCRIPT_HOME'] = SCONSCRIPT_HOME
-env['MIRANDMORE_BIN'] = os.path.join(env['ENV']['MIRANDMORE_HOME'],'bin')
+## the pipeline scripts (the launcher puts this directory on the PATH)
+env['MIRANDMORE_BIN'] = os.path.join(env['ENV']['MIRANDMORE_HOME'],'src','utils')
 
 env.SetDefault(NON_MIRNAS = False)
 
@@ -197,6 +204,13 @@ with open(env['META']) as csvfile:
 ## For each sample map unique reads to genome to predict novel precursors and miRNAs
 mirandmore_quality                 = 'read_quality_stats.py'
 if env['TRIMMER'] == 'fastxtoolkit':
+    ## fastx_toolkit is not a dependency of miR&moRe2 any more (no recent
+    ## builds, none for macOS arm64): it must be installed separately
+    if not env['NOADAPTER'] and shutil.which('fastx_clipper', path = env['ENV'].get('PATH')) is None:
+        print("ERROR: TRIMMER = 'fastxtoolkit' needs fastx_clipper (FASTX-Toolkit), "\
+              "which is not installed. Install it (e.g. conda install bioconda::fastx_toolkit) "\
+              "or use TRIMMER = 'cutadapt', the default.")
+        Exit(1)
     mirandmore_trim                = 'trim.py'
 else:
     if env['TRIMMER'] != 'cutadapt':
@@ -369,8 +383,8 @@ if env['PREDICT_NOVEL_PREMIRS']:
 else:
     ## USE ONLY KNOWN MIRS
     precursors_fasta_cmd = '''grep miRNA_primary_transcript ${SOURCES[1]}| '''\
-                           '''sed "s/miRNA_primary_transcript\(.\+\)'''\
-                           '''Name=\(.\+\)/\\2\\1Name=\\2/" '''\
+                           '''sed "s/miRNA_primary_transcript\\(.\\+\\)'''\
+                           '''Name=\\(.\\+\\)/\\2\\1Name=\\2/" '''\
                            '''| bedtools getfasta -s -name -fi '''\
                            '''${SOURCES[0]} -bed - |'''\
                            '''sed -E 's/^>([^:(]+).*/>\\1/' - >${TARGET}'''

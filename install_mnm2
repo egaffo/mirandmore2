@@ -1,4 +1,22 @@
 #!/bin/bash
+## DEPRECATED since v0.3.0: install the dependencies with conda instead (see
+## README.md). This script downloads and compiles old tool versions (Bowtie
+## 1.1.2, ViennaRNA 2.4.14, samtools 1.3.1, FastQC 0.11.8, miRDeep2 v0.1.2)
+## that are not tested with this release, and will be removed.
+
+cat >&2 <<'MSG'
+WARNING: install_mnm2 is deprecated and will be removed in a future release.
+It installs old tool versions that are not tested with miR&moRe2 v0.3.0.
+Install the dependencies with conda instead (see README.md):
+    conda env create -f environment.yml && conda activate mnm2
+or install the bioconda package:
+    conda create -n mnm2 -c conda-forge -c bioconda --strict-channel-priority mirandmore2
+(once the recipe is on bioconda)
+MSG
+if [ -t 0 ]; then
+    read -r -p "Continue with install_mnm2 anyway? [y/N] " answer
+    [[ "$answer" == [yY]* ]] || exit 1
+fi
 
 export MIRANDMORE_HOME=$(dirname $(readlink -f $0))
 export PYTHONPATH=$PYTHONPATH:$MIRANDMORE_HOME/lib

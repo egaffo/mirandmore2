@@ -6,20 +6,30 @@ A bioinformatics software pipeline to characterize microRNA and microRNA-offset 
 Installation
 ============
 
-MiR&moRe2 runs on Linux platforms (tested on Ubuntu 16.04 LTS and 18.04 LTS). It requires Python3, R, Java and Perl to be installed in your workstation. Other tools will be installed during miR&moRe2 installation.  
-N.B: to install some dependency program you need the required tools in your system, f.i. 'make' and a C compiler.  
-In a fresh install Ubuntu Server 16.04 LTS you might need to install Java and the following packages:  
+MiR&moRe2 runs on Linux (x86-64). All its dependencies (Python 3, R, Perl, Java, Bowtie, ViennaRNA, miRDeep2, ...) are installed with [conda][conda_link] (or mamba/micromamba) from the conda-forge and bioconda channels. Nothing needs to be compiled.
 
-    apt install python3-dev build-essential zlib1g-dev python3-distutil libbz2-dev liblzma-dev libncurses-dev r-base-core libssl-dev libcurl4-openssl-dev
+From bioconda
+-------------
 
-Clone the miR&moRe2 GIT repository from [GitHub][mnm_link] or download and extract the package: 
+Once the `mirandmore2` recipe is accepted on bioconda (until then, install from the git repository as below):
 
-    git clone git@github.com:egaffo/mirandmore2.git
+    conda create -n mnm2 -c conda-forge -c bioconda --strict-channel-priority mirandmore2
+    conda activate mnm2
+    mirandmore --version
 
-Enter the miR&moRe2 directory and run the installation script:
+From the git repository
+-----------------------
 
-    cd mirandmore  
-    ./install_mnm2  
+Clone the repository and create the conda environment with the dependencies:
+
+    git clone https://github.com/egaffo/mirandmore2.git
+    cd mirandmore2
+    conda env create -f environment.yml
+    conda activate mnm2
+
+Then run `/path/to/mirandmore2/mirandmore` (see below) with the `mnm2` environment active. To check the installation, run the regression tests (about a minute): `tests/run_tests.sh`.
+
+`install_mnm2`, which downloaded and compiled the dependencies, is deprecated: it installs old tool versions that are not tested with this release, and will be removed.
 
 Docker and Apptainer/Singularity
 --------------------------------
@@ -65,10 +75,12 @@ In you project directory then you'll have two files:
     vars.py
     meta.csv
 
-Enter your project directory and execute miR&moRe
+Enter your project directory and execute miR&moRe (`mirandmore` if installed from bioconda)
 
     cd myprj
-    /path/to/mirnadmore/mirandmore 
+    /path/to/mirandmore2/mirandmore
+
+`mirandmore -h` lists the parameters and `mirandmore --version` prints the version.
 
 
 Speed up your analysis
@@ -98,7 +110,7 @@ Parallel tasks execution
 
 To speed up your analysis, you can tell miR&moRe2 to run multiple tasks in parallel by setting the '-j N\_JOBS' parameter when launching mirandmore. _N\_JOBS_ is the number of parallel jobs to execute.  Example:
 
-    /path/to/mirnadmore/mirandmore "-j 2"
+    /path/to/mirandmore2/mirandmore -j 2
     
 __Caveat:__ many tasks of miR&moRe2 use multiprocess computing. When setting the parallel task option you may have these tasks running at the same time and you'll have to balance the CPUS parameter and the -j option in order not to overload your machine. For instance, if you want each parallel task to use 8 cores, then you'll set CPU = '8' in the vars.py file, and if you want 4 tasks to run in parallel you'll set '-j 4' when _calling mirandmore_. In this case you'll need 32 cores in your machine as it may happen that all 4 tasks using 8 cores each will run in parallel.
 
@@ -165,7 +177,7 @@ CHRM_PREFIX_TO_REMOVE: Pattern string to remove from annotation chromosomes. Nee
 MULTIPLE_GENOMIC_HITS_THRESHOLD: multiple genomic hits threshold
     default: 5
 
-TRIMMER: The tool to use for trimming read adapter. Only cutadapt is currently supported
+TRIMMER: The tool to use for trimming read adapter: cutadapt, or fastxtoolkit (FASTX-Toolkit, which must be installed separately: it is not a dependency of miR&moRe2)
     default: cutadapt
 
 CUTADAPT_EXTRA_PARAMS: additional parameters to be passed to Cutadapt. For instance use '-u 3' for SMARTER small RNA-seq library.
@@ -192,6 +204,13 @@ GENE_ANNOTATION: (Experimental) Gene annotation GTF file to characterize non-miR
 NM_BOWTIE_PARAMS: (Experimental) Parameters to be passed to Bowtie to align non-miRNA reads.
     default: -n 0 -l 26 -e 70 --best --strata -k 5 -m 5 --mm
 
+Citation
+========
+
+If you use miR&moRe2, please cite:
+
+Gaffo E, Bortolomeazzi M, Bisognin A, Di Battista P, Lovisa F, Mussolin L, Bortoluzzi S. MiR&moRe2: A Bioinformatics Tool to Characterize microRNAs and microRNA-Offset RNAs from Small RNA-Seq Data. *Int J Mol Sci* 2020; 21(5):1754. [doi:10.3390/ijms21051754](https://doi.org/10.3390/ijms21051754)
+
 License
 =======
 
@@ -213,6 +232,7 @@ miR&moRe2, in the [LICENSE](LICENSE) file. If not, see
 Contact: Enrico Gaffo <enrico.gaffo@unipd.it>, <https://compgen.bio.unipd.it>
 
 [mnm_link]: https://github.com/egaffo/mirandmore2
+[conda_link]: https://docs.conda.io/
 [mirbase_link]: ftp://mirbase.org/pub/mirbase/CURRENT/genomes/
 [bowtie_index_link]: ftp://ftp.ccb.jhu.edu/pub/data/bowtie_indexes/
 [fastqc_link]: https://www.bioinformatics.babraham.ac.uk/projects/fastqc/

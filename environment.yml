@@ -1,0 +1,35 @@
+# Conda environment with all the dependencies of miR&moRe2.
+#
+# Run miR&moRe2 from a git checkout (see README.md):
+#   conda env create -f environment.yml     (or: micromamba create -f environment.yml)
+#   conda activate mnm2
+#   /path/to/mirandmore2/mirandmore
+#
+# The Docker image is built from the same packages, at the exact versions
+# pinned in docker/conda-linux-64.lock: regenerate it after editing this file
+# (docker/README.md, "Update the conda environment"). The run requirements of
+# the conda recipe (conda/recipe/meta.yaml) must list the same packages:
+# tests/test_units.py checks it.
+name: mnm2
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.13
+  - numpy>=2
+  - htseq
+  - biopython
+  - cutadapt
+  - scons>=4
+  - bowtie=1.3.1
+  - bedtools>=2.31
+  - samtools
+  - viennarna
+  - fastqc           # brings openjdk
+  - mirdeep2=2.0.1.3 # miRDeep2 v0.1.3: the 4 scripts used are the same as in v0.1.2
+  - r-base>=4.3
+  - r-data.table
+  - r-plyr
+  - r-getopt
+  - r-optparse
