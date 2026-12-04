@@ -110,6 +110,13 @@ v0.2.3 accepted now stop the run with an error (see "Configuration").
   `XS1`).
 - `install_mnm2` reinstalled the R packages at every run.
 
+### Removed
+
+- The serial code path of `process_algn.py` and `dump_exact_blob.py` (option
+  `-L`/`--legacy`), which the pipeline never used and which was not maintained
+  (in `process_algn.py` it failed as soon as it started), together with
+  `lib/pipeline.py` and `lib/coroutines.py`, which only that path used.
+
 ### Tests
 
 - `tests/run_tests.sh` runs unit tests and end-to-end runs of the pipeline

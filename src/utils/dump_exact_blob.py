@@ -14,8 +14,6 @@ from collections import defaultdict
 from itertools import groupby
 from operator import itemgetter
 from rna import build_pre_to_mature_table, PreExactResultSet
-from coroutines import SamPump, SamCountFilter, MultipleHitsGenomicFilter, Filter
-from pipeline import Pipeline
 
 import multiprocessing as mp
 from multiprocessing import Pool, Value
@@ -23,52 +21,6 @@ from collections import Counter
 from HTSeq._HTSeq import *
 import pickle
 
-## ----------- (old) serial code ----------------
-def count_field(results, i):
-    return len(set(map(itemgetter(i), results)))
-
-class Processor(Filter):
-
-    def __init__(self, outfile, mature_table, pre_exact_result_set):
-        Filter.__init__(self)
-        self.table = build_pre_to_mature_table(mature_table)
-        self.outfile = outfile
-        self.pre_exact_result_set = pre_exact_result_set
-
-    def __call__(self):
-        ## consume the input passed from the pipeline
-        while True:
-            results = []
-            ## get the alignments to a precursor from the input 
-            item = yield
-            name, alnmts = item
-            for alnmt in alnmts:
-                if alnmt.aligned and alnmt.iv.strand == "+":
-                    n_of_mismatches = alnmt.optional_field("NM") 
-                    sequence    = alnmt.read.seq
-                    pre_name    = alnmt.iv.chrom
-                    start       = alnmt.iv.start+1
-                    end         = alnmt.iv.end
-                    
-                    base_data = (sequence, pre_name, start, end)
-                    if n_of_mismatches == 0:
-                        results.append(base_data)
-            if results:
-                #n_pre = count_field(results, 1)
-                for result in results:
-                    ## the expression computed for miRs is rescaled
-                    ## by the number of homolog precursors so the 
-                    ## expression counts will sum up to the actual
-                    ## number of reads (not alignments).
-                    #self.pre_exact_result_set.add(result + (1/float(n_pre),))
-                    ## NEW: do not divide by the number of multiple
-                    ## precursor alignments
-                    self.pre_exact_result_set.add(result + (1,))
-
-    def dump(self):
-        exact_out = open(self.outfile,"wb")
-        pickle.dump(self.pre_exact_result_set, exact_out)
-        
 ## --------------- parallel code --------------
 class ReadTag():
     def __init__(self, sequence, read_count = 0, alignment_position = None):
@@ -273,59 +225,24 @@ def main():
                         required = False,
                         type = int,
                         help = 'The number of parallel jobs')
-    parser.add_argument("-L", "--legacy",
-                        dest = 'legacy',
-                        default = False,
-                        required = False,
-                        type = bool,
-                        help = 'Run the legacy serial code')
 
     args = parser.parse_args()
     
 
-    if args.legacy:
-        ## run the (old) serial code
-        multiple_hits_filter = MultipleHitsGenomicFilter(args.threshold, 
-                                                         args.genomic_hits)
+    ## run parallelized code
+    processor = Processor2(PreExactResultSet(),
+                           args.input,
+                           args.MIN_COUNT,
+                           (args.genomic_hits, args.threshold),
+                           args.jobs)
     
-        multiple_hits_summary_file = os.path.join(os.path.dirname(args.outfile),
-                                                      "multiple_hits_summary.txt")
-
-        multiple_hits_filter.enqueue("write_summary",
-                                     multiple_hits_summary_file)
-                                     
-        sam_reader = SamPump(args.input)
-        
-        sam_count_filter = SamCountFilter(args.MIN_COUNT)
-        
-                
-        processor = Processor(args.outfile, 
-                              args.mature_table, 
-                              PreExactResultSet())
-        processor.enqueue('dump')
-        
-        pipe = Pipeline(sam_reader, 
-                        sam_count_filter, 
-                        multiple_hits_filter, 
-                        processor)
-        
-        pipe.run()
+    processor.parallel_process()
     
-    else:
-        ## run parallelized code
-        processor = Processor2(PreExactResultSet(),
-                               args.input,
-                               args.MIN_COUNT,
-                               (args.genomic_hits, args.threshold),
-                               args.jobs)
-        
-        processor.parallel_process()
-        
-        processor.serialize(args.outfile)
+    processor.serialize(args.outfile)
 
-        ## save statistics on multi hits gen filter
-        processor.write_filters_stats(os.path.join(os.path.dirname(args.outfile),
-                                           "filters_stats.txt"))
+    ## save statistics on multi hits gen filter
+    processor.write_filters_stats(os.path.join(os.path.dirname(args.outfile),
+                                       "filters_stats.txt"))
 
 
 if __name__ == '__main__':
