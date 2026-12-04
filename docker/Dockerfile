@@ -81,10 +81,17 @@ LABEL org.opencontainers.image.revision="${GIT_COMMIT}" \
       org.opencontainers.image.version="${GIT_DESCRIBE}"
 
 # The image is produced only if the regression suite passes inside it.
-RUN if [ "${RUN_TESTS}" = "1" ]; then \
-        if [ -x tests/run_tests.sh ]; then tests/run_tests.sh; \
-        else echo "ERROR: tests/run_tests.sh not found (build with --no-tests to skip)" >&2; exit 1; fi; \
-    else echo "Skipping regression tests"; fi
+# On failure, the end of each failed test's run.log is printed, so that the
+# cause is in the build log (the test projects are lost with the container).
+RUN if [ "${RUN_TESTS}" != "1" ]; then echo "Skipping regression tests"; exit 0; fi; \
+    if [ ! -x tests/run_tests.sh ]; then \
+        echo "ERROR: tests/run_tests.sh not found (build with --no-tests to skip)" >&2; exit 1; fi; \
+    if tests/run_tests.sh; then exit 0; fi; \
+    for log in /tmp/mnm2_tests.*/*/run.log; do \
+        [ -f "$log" ] || continue; \
+        echo; echo "===== last 30 lines of $log ====="; tail -n 30 "$log"; \
+    done; \
+    exit 1
 
 WORKDIR /data
 CMD ["mirandmore"]

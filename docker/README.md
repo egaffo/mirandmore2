@@ -204,7 +204,7 @@ With Singularity, replace `apptainer` with `singularity`; the options are the sa
 | `micromamba create` fails to download a package | A network or proxy problem during the build, or (rarely) a package removed from the channel. Retry; if it persists, rebuild with `--unlocked` and update the lock file. |
 | `micromamba create` cannot solve the environment (with `--unlocked`) | A pin in `environment.yml` has no matching package for Python 3.13. Relax the pin. |
 | The download of miRDeep2 fails | github.com is not reachable from the build. Check the proxy settings of the Docker daemon. |
-| The build fails in `tests/run_tests.sh` | The image does not reproduce the expected results. Build with `--no-tests`, open a shell in the image and run `tests/run_tests.sh` to see which case fails. |
+| The build fails in `tests/run_tests.sh` | The image does not reproduce the expected results. The end of each test's `run.log` is printed in the build log, after the test summary. For more detail, build with `--no-tests`, open a shell in the image (`docker run --rm -it mirandmore2:<tag> bash`) and run `/mirandmore2/tests/run_tests.sh`; the test projects are kept in `/tmp/mnm2_tests.*`. |
 | `tests/run_tests.sh not found` | The checked-out commit predates the regression tests. Build a commit that has them, or use `--no-tests`. |
 | The image is much larger than expected, or contains host binaries | The build used the legacy builder, which ignores `docker/Dockerfile.dockerignore`. Use Docker 23 or later, or set `DOCKER_BUILDKIT=1`. |
 | `Read-only file system` when reading the genome | The genome has no `.fai` index and its directory is mounted read-only (see section 3). |
