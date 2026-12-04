@@ -117,6 +117,12 @@ v0.2.3 accepted now stop the run with an error (see "Configuration").
   (in `process_algn.py` it failed as soon as it started), together with
   `lib/pipeline.py` and `lib/coroutines.py`, which only that path used.
 
+### License
+
+- `LICENSE` contains the full text of the GNU General Public License version
+  3, which it lacked. The copyright and license notice (version 3 or any later
+  version, as before) is in the "License" section of `README.md`.
+
 ### Tests
 
 - `tests/run_tests.sh` runs unit tests and end-to-end runs of the pipeline

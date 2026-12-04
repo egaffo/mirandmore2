@@ -192,6 +192,26 @@ GENE_ANNOTATION: (Experimental) Gene annotation GTF file to characterize non-miR
 NM_BOWTIE_PARAMS: (Experimental) Parameters to be passed to Bowtie to align non-miRNA reads.
     default: -n 0 -l 26 -e 70 --best --strata -k 5 -m 5 --mm
 
+License
+=======
+
+Copyright (C) 2020, 2026  Enrico Gaffo
+
+MiR&moRe2 is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+MiR&moRe2 is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+miR&moRe2, in the [LICENSE](LICENSE) file. If not, see
+<https://www.gnu.org/licenses/>.
+
+Contact: Enrico Gaffo <enrico.gaffo@unipd.it>, <https://compgen.bio.unipd.it>
+
 [mnm_link]: https://github.com/egaffo/mirandmore2
 [mirbase_link]: ftp://mirbase.org/pub/mirbase/CURRENT/genomes/
 [bowtie_index_link]: ftp://ftp.ccb.jhu.edu/pub/data/bowtie_indexes/
