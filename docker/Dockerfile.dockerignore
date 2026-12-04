@@ -14,3 +14,9 @@ tests/out*/
 tests/tmp*/
 *.fastq.gz
 *.fq.gz
+# Local files that are not part of the source: patch series, git bundles,
+# Claude Code notes and worktrees.
+patches/
+*.bundle
+CLAUDE.local.md
+.claude/
