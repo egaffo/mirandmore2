@@ -1,6 +1,6 @@
 # miR&moRe2 news
 
-## v0.3.0 (unreleased)
+## v0.3.0 (2026-12-09)
 
 This release fixes bugs that kept miR&moRe2 from working with current
 versions of its dependencies (NumPy, bedtools, Python) and bugs that changed
@@ -138,6 +138,8 @@ v0.2.3 accepted now stop the run with an error (see "Configuration").
   stopped the build when one sample name ends with the other (e.g. `S1` and
   `XS1`).
 - `install_mnm2` reinstalled the R packages at every run.
+- Python 3.12 and later printed `SyntaxWarning: invalid escape sequence`
+  for several pipeline scripts. The strings are unchanged.
 
 ### Removed
 

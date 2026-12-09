@@ -13,7 +13,7 @@ lines to DIR/mirandmore2_TAG_errors.log.
 
 Usage: $(basename "$0") [options] TAG
 
-  TAG              image tag, e.g. v0.3.0-rc1
+  TAG              image tag, e.g. v0.3.0
 
 Options:
   -o DIR           where to save the image archive and the logs (default docker/build)
@@ -26,8 +26,8 @@ Options:
   -h, --help       show this help
 
 Examples:
-  $(basename "$0") v0.3.0-rc1                  build, test, save docker/build/mirandmore2_v0.3.0-rc1.tar
-  $(basename "$0") -y -o /tmp v0.3.0-rc1       no prompt, save image and logs to /tmp
+  $(basename "$0") v0.3.0                  build, test, save docker/build/mirandmore2_v0.3.0.tar
+  $(basename "$0") -y -o /tmp v0.3.0       no prompt, save image and logs to /tmp
   $(basename "$0") --no-save --allow-dirty test  quick local test image
 
 Run the image (from the project directory with vars.py and meta.csv):
