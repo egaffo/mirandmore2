@@ -20,7 +20,7 @@ def build_hairpins_annotations(target,source,env):
             rnafoldline = f.readline().strip()
             structure = rnafoldline.split(" ")[0]
             #energy = float(energy_re.findall(rnafoldline)[0])
-            energy = float(re.sub('\(|\)', '', ''.join(rnafoldline.split(' ')[1:])))
+            energy = float(re.sub('\\(|\\)', '', ''.join(rnafoldline.split(' ')[1:])))
             pre = PreAnnotation(name=name,seq=seq,structure=structure,energy=energy)
             d[name] = pre
             

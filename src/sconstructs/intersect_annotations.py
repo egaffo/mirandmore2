@@ -78,7 +78,7 @@ sources = [dirty_gff, known_gff]
 target = basename + ".gff3"
 ## no novel precursor left after the intersection is not an error:
 ## let the greps return no lines
-cmdLine = '''{ grep 'miRNA_primary_transcript' ${SOURCES[0]} || true; } | sed 's@.*ID=\([^;]*\).*@\\1($|;)@'| '''\
+cmdLine = '''{ grep 'miRNA_primary_transcript' ${SOURCES[0]} || true; } | sed 's@.*ID=\\([^;]*\\).*@\\1($|;)@'| '''\
 		  '''{ grep -E -f - ${SOURCES[0]} || true; } | cat <(grep -v '^#' ${SOURCES[1]}) - | '''\
           '''sort -k1,1 -k4,4n -k5,5rn > $TARGET'''
 annotations_gff = env.Command(target, sources, cmdLine)

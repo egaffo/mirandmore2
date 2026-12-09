@@ -37,7 +37,7 @@ except NameError:
 
 # FASTQC removes .gz, .fq, .fastq extensions (also recursively) from the input file name
 # to name the output HTML and ZIP files
-readset_basename = re.sub('\.fq$|\.fastq$', '', re.sub('\.gz$', '', File(env['READS']).name))
+readset_basename = re.sub('\\.fq$|\\.fastq$', '', re.sub('\\.gz$', '', File(env['READS']).name))
 
 fastqc_quality_cmd = 'fastqc $SOURCE --outdir ${TARGETS[0].dir} > ${TARGETS[2]} 2> ${TARGETS[3]}' 
 fastqc_html_target = readset_basename + '_fastqc.html'

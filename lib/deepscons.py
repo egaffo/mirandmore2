@@ -20,7 +20,7 @@ def mdtm_to_timestamp(mdtm):
     status, mdtm = mdtm.split()
     if status == MDTM_ERROR:
         raise ValueError("file not found")
-    mdtm = re.sub("\.\d+","",mdtm)
+    mdtm = re.sub("\\.\\d+","",mdtm)
     year =   int(mdtm[0:4])
     month =  int(mdtm[4:6])
     day   =  int(mdtm[6:8])

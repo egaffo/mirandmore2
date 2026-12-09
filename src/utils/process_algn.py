@@ -85,7 +85,7 @@ def assign_mature(intuple):
     FIVE_PRIME        = 5 
     THREE_PRIME       = 6 
 
-    MD_RE = re.compile("(\d+)[ACTG]*\d*")
+    MD_RE = re.compile("(\\d+)[ACTG]*\\d*")
 
     try:
         alnmt = HTSeq.SAM_Alignment.from_SAM_line(line)

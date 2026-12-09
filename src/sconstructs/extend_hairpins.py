@@ -28,7 +28,7 @@ chromosome_lengths = env.Command('chrlen.genome', GENOME_FASTA, chromosome_lengt
 
 extended_pre_coordinates_cmd = ''' grep miRNA_primary_transcript ${SOURCES[0]} | '''\
                                ''' bedtools slop -s -i - -g ${SOURCES[1]} -b ''' + str(EXTEND_N) +\
-                               ''' | sed 's_Name=\(.\+\);*$$_Name=\\1-ext_' > ${TARGETS[0]} '''\
+                               ''' | sed 's_Name=\\(.\\+\\);*$$_Name=\\1-ext_' > ${TARGETS[0]} '''\
                                '''&& grep -P "miRNA\\t" ${SOURCES[0]} >> ${TARGETS[0]} '''
                                ## Note on the 'sed' line: double dollar is to escape $ expansion
                                ## by Scons, as for double backslash.
@@ -40,7 +40,7 @@ extended_pre_coordinates = env.Command('hairpin.extended.gff3',
                                        extended_pre_coordinates_cmd)
 
 fastas_cmd = '''grep miRNA_primary_transcript ${SOURCES[1]} | '''\
-             '''sed "s/miRNA_primary_transcript\(.\+\)Name=\(.\+\)/\\2\\1Name=\\2/" '''\
+             '''sed "s/miRNA_primary_transcript\\(.\\+\\)Name=\\(.\\+\\)/\\2\\1Name=\\2/" '''\
              ''' | bedtools getfasta -s -name -fi ${SOURCES[0]} -bed - | '''\
              '''sed -E 's/^>([^:(]+).*/>\\1/' > ${TARGET} '''
             ## The last sed keeps only the feature name in the FASTA headers.

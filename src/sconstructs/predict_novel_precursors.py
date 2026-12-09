@@ -102,8 +102,8 @@ merged_annotations = env.SConscript(os.path.join(new_known_intersect_dir,
 
 ## Retrieve (novel and new) hairpin sequences
 merged_precursors_fasta_cmd = '''grep miRNA_primary_transcript ${SOURCES[1]}| '''\
-                              '''sed "s/miRNA_primary_transcript\(.\+\)'''\
-                              '''Name=\(.\+\)/\\2\\1Name=\\2/" '''\
+                              '''sed "s/miRNA_primary_transcript\\(.\\+\\)'''\
+                              '''Name=\\(.\\+\\)/\\2\\1Name=\\2/" '''\
                               '''| bedtools getfasta -s -name -fi '''\
                               '''${SOURCES[0]} -bed - |'''\
                               '''sed -E 's/^>([^:(]+).*/>\\1/' - >${TARGET}'''
@@ -115,9 +115,9 @@ merged_precursors_fasta = env.Command(merged_precursors_fasta_target,
                                       merged_precursors_fasta_cmd)
 
 ## Retrieve (novel and new) mature miRNA sequences
-merged_matures_fasta_cmd = '''grep "miRNA\s" ${SOURCES[1]}| '''\
-                              '''sed "s/miRNA\(.\+\)'''\
-                              '''Name=\([^;]\+\)/\\2\\1Name=\\2/" '''\
+merged_matures_fasta_cmd = '''grep "miRNA\\s" ${SOURCES[1]}| '''\
+                              '''sed "s/miRNA\\(.\\+\\)'''\
+                              '''Name=\\([^;]\\+\\)/\\2\\1Name=\\2/" '''\
                               '''| bedtools getfasta -s -name -fi '''\
                               '''${SOURCES[0]} -bed - |'''\
                               '''sed -E 's/^>([^:(]+).*/>\\1/' - >${TARGET}'''

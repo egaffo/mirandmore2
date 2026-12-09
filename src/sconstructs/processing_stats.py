@@ -22,9 +22,9 @@ read_quality_stats_dir = 'read_quality_stats'
 ## COLLECT TRIMMING STATISTICS
 env_summarize_depth = env.Clone()
 trim_results = [results[s]['trimmed'] for s in list(samples.keys())]
-trimming_report_file = '.*_cutadapt\.log'
+trimming_report_file = '.*_cutadapt\\.log'
 if env['TRIMMER'] == 'fastxtoolkit':
-    trimming_report_file = ".*_trimming_report\.txt"
+    trimming_report_file = ".*_trimming_report\\.txt"
 
 env_summarize_depth['TRIMMING_REPORT_FILES'] = get_matching_nodes(trim_results, 
                                                                   trimming_report_file)
@@ -51,7 +51,7 @@ env_read_quality_stats = env.Clone()
 env_read_quality_stats['SAMPLES'] = list(samples.keys())
 
 read_quality_stats_nodes = [results[n]['quality'] for n in list(results.keys())]
-env_read_quality_stats['FASTQC_HTMLS'] = get_matching_nodes(read_quality_stats_nodes, '.*_fastqc\.html')
+env_read_quality_stats['FASTQC_HTMLS'] = get_matching_nodes(read_quality_stats_nodes, '.*_fastqc\\.html')
 
 read_quality_stats = SConscript(os.path.join(read_quality_stats_dir,
                                              'read_quality_collect.py'),
