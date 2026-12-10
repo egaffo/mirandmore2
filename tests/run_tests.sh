@@ -434,9 +434,17 @@ case_reference_build() {
     chmod -R u+w "$P/refs/hp" "$P/refs/dry"
     [ $status == 0 ] && grep -q 'is up to date' <<< "$out" ||
         { echo "read-only complete folder not up to date (exit $status):"; echo "$out" | tail -n 5; return 1; }
-    echo "$out2" | grep -qxF "ERROR: OUT is not writable: $P/refs/dry" && [ $status2 == 1 ] ||
-        { echo "read-only folder with a missing file not refused (exit $status2):"; echo "$out2" | tail -n 5; return 1; }
-    echo "built and checked reference folders"
+    ## (root can write in a read-only folder: the build then just runs)
+    local note=""
+    if [ "$(id -u)" == 0 ]; then
+        [ $status2 == 0 ] && [ -s "$P/refs/dry/genome.2.ebwt" ] ||
+            { echo "as root, build-genome-index in a read-only folder failed (exit $status2):"; echo "$out2" | tail -n 5; return 1; }
+        note=" (not-writable check skipped as root)"
+    else
+        echo "$out2" | grep -qxF "ERROR: OUT is not writable: $P/refs/dry" && [ $status2 == 1 ] ||
+            { echo "read-only folder with a missing file not refused (exit $status2):"; echo "$out2" | tail -n 5; return 1; }
+    fi
+    echo "built and checked reference folders$note"
 }
 
 ## the sha256 of every file of the folders $@ (to check that they are unchanged)
