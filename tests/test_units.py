@@ -340,6 +340,7 @@ def test_manifest_round_trip_and_match():
         assert read_manifest(d) == m
         assert read_manifest(os.path.join(d, 'nowhere')) is None
         assert m['format'] == 1 and m['kind'] == 'hairpins'
+        assert m['mirandmore_version'] == '0.4.0'
         assert m['inputs']['GENOME']['sha256'] == hashlib.sha256(b'>c\nACGT\n').hexdigest()
         assert m['inputs']['GENOME']['size'] == 8
         assert compare(m, 'hairpins', {'GENOME': sha256_file(g), 'GFF_FILE': sha256_file(a)},
@@ -363,13 +364,45 @@ def test_manifest_differences():
             ['format: folder 2, this miR&moRe2 1']
 
 
-def test_parse_tool_version():
+def test_manifest_robustness():
     with tempfile.TemporaryDirectory() as d:
-        m = _manifest_fixture(d)[4]
+        g, a, params, tools, m = _manifest_fixture(d)
+        sums = {'GENOME': sha256_file(g), 'GFF_FILE': sha256_file(a)}
+        # int run value against the str stored in the folder
+        assert compare(m, 'hairpins', sums, dict(params, EXTENDED_N=30), tools) == []
+        # input / parameter / tool missing from the folder
+        msgs = compare(m, 'hairpins', dict(sums, EXTRA='f' * 64),
+                       dict(params, NEW='1'), dict(tools, bowtie='1.3.1'))
+        assert 'EXTRA: folder has no EXTRA, run uses a file with sha256 ' + 'f' * 12 in msgs
+        assert "NEW: folder None, run '1'" in msgs
+        assert "bowtie: folder None, run '1.3.1'" in msgs and len(msgs) == 3
+        # unreadable manifests
+        open(os.path.join(d, 'mirandmore_reference.json'), 'w').write('{oops')
+        bad = read_manifest(d)
+        msgs = compare(bad, 'hairpins', sums, params, tools)
+        assert len(msgs) == 1 and msgs[0].startswith('mirandmore_reference.json is unreadable: ')
+        open(os.path.join(d, 'mirandmore_reference.json'), 'w').write('[1]')
+        assert compare(read_manifest(d), 'hairpins', sums, params, tools)[0].startswith(
+            'mirandmore_reference.json is unreadable')
+        # null / malformed sections
+        n = dict(m, inputs=None, parameters=None, tools=[1])
+        msgs = compare(n, 'hairpins', sums, params, tools)
+        assert len(msgs) == 6 and 'GENOME: folder has no GENOME, run uses a file with sha256 ' + sums['GENOME'][:12] in msgs
+        n = dict(m, inputs={'GENOME': {}, 'GFF_FILE': {'sha256': 'abc'}})
+        assert len(compare(n, 'hairpins', sums, params, tools)) == 2
+
+
+def test_parse_tool_version():
     assert parse_tool_version('bedtools v2.31.1') == '2.31.1'
     assert parse_tool_version('RNAfold 2.6.4') == '2.6.4'
     assert parse_tool_version('/opt/bin/bowtie-align-s version 1.3.1') == '1.3.1'
+    assert parse_tool_version('/envs/mnm2-0.4/bin/bowtie-align-s version 1.3.1') == '1.3.1'
     assert parse_tool_version('no version') == ''
+
+
+def test_version_note():
+    with tempfile.TemporaryDirectory() as d:
+        m = _manifest_fixture(d)[4]
     assert version_note(m, '0.4.0') is None
     assert version_note(m, '0.5.0') == 'note: folder built with miR&moRe2 0.4.0, this is 0.5.0'
 

@@ -31,8 +31,9 @@ def sha256_file(path):
 
 
 def parse_tool_version(text):
-    m = re.search(r'\d+(?:\.\d+)+', text)
-    return m.group(0) if m else ''
+    m = (re.search(r'(?:\bversion\s+|\bv)(\d+(?:\.\d+)+)', text) or
+         re.search(r'(\d+(?:\.\d+)+)', text))
+    return m.group(1) if m else ''
 
 
 def tool_versions(tools):
@@ -53,12 +54,12 @@ def make_manifest(kind, inputs, parameters, tools, version, index=None):
         'format': FORMAT,
         'kind': kind,
         'created': datetime.date.today().isoformat(),
-        'version': version,
+        'mirandmore_version': version,
         'inputs': {name: {'path': os.path.abspath(path),
                           'size': os.path.getsize(path),
                           'sha256': sha256_file(path)}
                    for name, path in inputs.items()},
-        'parameters': dict(parameters),
+        'parameters': {k: str(v) for k, v in parameters.items()},
         'tools': dict(tools),
     }
     if index is not None:
@@ -72,8 +73,12 @@ def write_manifest(folder, manifest):
         with os.fdopen(fd, 'w') as f:
             json.dump(manifest, f, indent=2, sort_keys=True)
             f.write('\n')
-        os.chmod(tmp, 0o644)
-        os.rename(tmp, os.path.join(folder, MANIFEST_NAME))
+            f.flush()
+            os.fsync(f.fileno())
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(tmp, 0o666 & ~umask)
+        os.replace(tmp, os.path.join(folder, MANIFEST_NAME))
     except BaseException:
         if os.path.exists(tmp):
             os.remove(tmp)
@@ -84,36 +89,60 @@ def read_manifest(folder):
     path = os.path.join(folder, MANIFEST_NAME)
     if not os.path.exists(path):
         return None
-    with open(path) as f:
-        return json.load(f)
+    try:
+        with open(path) as f:
+            manifest = json.load(f)
+    except (OSError, ValueError) as e:
+        return {'kind': None, '_error': str(e)}
+    if not isinstance(manifest, dict):
+        return {'kind': None, '_error': 'not a JSON object'}
+    return manifest
+
+
+def _section(manifest, name):
+    value = manifest.get(name)
+    return value if isinstance(value, dict) else {}
 
 
 def compare(manifest, kind, checksums, parameters, tools):
     if manifest is None:
         return ['no %s: the folder was not built by mirandmore build-…, '
                 'or its build did not finish' % MANIFEST_NAME]
+    if not isinstance(manifest, dict):
+        return ['%s is unreadable: not a JSON object' % MANIFEST_NAME]
+    if '_error' in manifest:
+        return ['%s is unreadable: %s' % (MANIFEST_NAME, manifest['_error'])]
     if manifest.get('kind') != kind:
         return ['kind: folder %s, expected %s' % (manifest.get('kind'), kind)]
     if manifest.get('format') != FORMAT:
         return ['format: folder %s, this miR&moRe2 %s' % (manifest.get('format'), FORMAT)]
     msgs = []
+    inputs = _section(manifest, 'inputs')
     for name, run_sum in checksums.items():
-        folder_in = manifest.get('inputs', {}).get(name)
-        if folder_in is None or folder_in.get('sha256') != run_sum:
+        entry = inputs.get(name)
+        if not isinstance(entry, dict) or not entry.get('sha256'):
+            msgs.append('%s: folder has no %s, run uses a file with sha256 %s' %
+                        (name, name, run_sum[:12]))
+        elif entry['sha256'] != run_sum:
             msgs.append('%s: folder built from %s (sha256 %s), run uses a file with sha256 %s' %
-                        (name, folder_in['path'] if folder_in else None,
-                         (folder_in['sha256'][:12] if folder_in else ''), run_sum[:12]))
-    for section in ('parameters', 'tools'):
-        folder_vals = manifest.get(section, {})
-        run_vals = parameters if section == 'parameters' else tools
+                        (name, entry.get('path'), str(entry['sha256'])[:12], run_sum[:12]))
+    for section, run_vals in (('parameters', parameters), ('tools', tools)):
+        folder_vals = _section(manifest, section)
         for name, run_val in run_vals.items():
-            if folder_vals.get(name) != run_val:
-                msgs.append('%s: folder %r, run %r' % (name, folder_vals.get(name), run_val))
+            if section == 'parameters':
+                run_val = str(run_val)
+                folder_val = folder_vals.get(name)
+                if folder_val is not None:
+                    folder_val = str(folder_val)
+            else:
+                folder_val = folder_vals.get(name)
+            if folder_val != run_val:
+                msgs.append('%s: folder %r, run %r' % (name, folder_val, run_val))
     return msgs
 
 
 def version_note(manifest, version):
-    built = manifest.get('version')
+    built = manifest.get('mirandmore_version')
     if built != version:
         return 'note: folder built with miR&moRe2 %s, this is %s' % (built, version)
     return None
