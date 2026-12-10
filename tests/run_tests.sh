@@ -20,7 +20,7 @@ set -u
 TESTS_DIR=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
 MIRANDMORE_HOME=$(dirname "$TESTS_DIR")
 
-CASES="default common_srna_table novel_colliding noadapter_nonmirnas nomature same_fastq_names no_assigned_reads failing_tool unknown_parameter reference_build"
+CASES="default common_srna_table novel_colliding noadapter_nonmirnas nomature same_fastq_names no_assigned_reads failing_tool unknown_parameter reference_build reference_reuse reference_refused reference_chrm_prefix"
 
 UNIT_ONLY=0
 SELECTED=""
@@ -291,6 +291,117 @@ case_reference_build() {
         { echo "build-hairpins after removing the manifest failed:"; echo "$out" | tail -n 20; return 1; }
     [ -s "$P/refs/hp/mirandmore_reference.json" ] || { echo "manifest not recreated"; return 1; }
     echo "built and checked reference folders"
+}
+
+## the sha256 of every file of the folders $@ (to check that they are unchanged)
+folder_sums() { find "$@" \( -type f -o -type l \) -exec sha256sum {} + | sort -k 2; }
+
+case_reference_reuse() {
+    ## a project that reuses both reference folders, built outside it and
+    ## set with relative paths: the results are those of a project that
+    ## builds everything, and mirandmore -c leaves the folders intact
+    synth "$P" || return
+    local mnm=$MIRANDMORE_HOME/mirandmore refs=../refs_reference_reuse out file
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=$refs/g 2>&1) ||
+        { echo "build-genome-index failed:"; echo "$out" | tail -n 20; return 1; }
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=$refs/hp 2>&1) ||
+        { echo "build-hairpins failed:"; echo "$out" | tail -n 20; return 1; }
+    ## (HAIRPINS_DIR with a trailing slash)
+    printf "BOWTIE_GENOME_INDEX = '%s/g/genome'\nHAIRPINS_DIR = '%s/hp/'\n" "$refs" "$refs" >> "$P/vars.py"
+    run_pipeline "$P" || pipeline_failed "$P" || return
+    local summary
+    summary=$(check) || { echo "$summary"; return 1; }
+    for file in mirandmore_dbs/annotation_files mirandmore_dbs/bwt_ext_hairpins_index \
+                mirandmore_dbs/bwt_genome_index mirandmore_dbs/hairpins.fa; do
+        [ ! -e "$P/$file" ] || { echo "the run built $file"; return 1; }
+    done
+    ## the same project, building everything
+    synth "$P.plain" || return
+    run_pipeline "$P.plain" || pipeline_failed "$P.plain" || return
+    for file in results/raw_data.txt results/raw_variants.txt results/mnm2_sRNA.gff3; do
+        [ -s "$P/$file" ] || { echo "missing $file"; return 1; }
+        diff -q "$P/$file" "$P.plain/$file" > /dev/null ||
+            { echo "$file differs from the run that builds everything"; return 1; }
+    done
+    ## mirandmore -c removes the results, not the folders
+    local before
+    before=$(cd "$P/$refs" && folder_sums g hp)
+    (cd "$P" && "$mnm" -c > clean.log 2>&1) || { echo "mirandmore -c failed, see $P/clean.log"; return 1; }
+    [ ! -e "$P/results/raw_data.txt" ] || { echo "mirandmore -c did not remove the results"; return 1; }
+    [ "$(cd "$P/$refs" && folder_sums g hp)" == "$before" ] ||
+        { echo "mirandmore -c changed the reference folders, see $P/clean.log"; return 1; }
+    echo "$summary; results identical to the run that builds everything; folders intact after -c ($(wc -l <<< "$before") files)"
+}
+
+case_reference_refused() {
+    ## a run must not use a folder of other inputs, parameters or tools:
+    ## each dry run stops with the expected error
+    synth "$P" || return
+    local mnm=$MIRANDMORE_HOME/mirandmore out n=0
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1 && "$mnm" build-genome-index OUT=refs/g 2>&1) ||
+        { echo "build failed:"; echo "$out" | tail -n 20; return 1; }
+    cp "$P/vars.py" "$P/vars.base"
+    ## refused MESSAGE LINE...: with the LINEs added to vars.py, the dry run
+    ## must stop with MESSAGE
+    refused() {
+        local message=$1; shift
+        { cat "$P/vars.base"; printf '%s\n' "$@"; } > "$P/vars.py"
+        run_pipeline "$P" -n && { echo "not refused: $*"; return 1; }
+        grep -qF "$message" "$P/run.log" ||
+            { echo "not refused with '$message': $*"; tail -n 5 "$P/run.log"; return 1; }
+        n=$((n + 1))
+    }
+    local hp="HAIRPINS_DIR = 'refs/hp'"
+    ## the matching folders are accepted
+    { cat "$P/vars.base"; echo "$hp"; echo "BOWTIE_GENOME_INDEX = 'refs/g/genome'"; } > "$P/vars.py"
+    run_pipeline "$P" -n || { echo "dry run with the matching folders failed, see $P/run.log"; return 1; }
+    refused "EXTENDED_N: folder '30', run '25'" "$hp" "EXTENDED_N = 25" || return
+    grep -qxF "ERROR: HAIRPINS_DIR $P/refs/hp cannot be used:" "$P/run.log" &&
+    grep -qxF "Rebuild it with mirandmore build-hairpins." "$P/run.log" ||
+        { echo "unexpected error message:"; tail -n 5 "$P/run.log"; return 1; }
+    { cat "$P/hsa_test.gff3"; echo '# a comment'; } > "$P/other.gff3"
+    refused "GFF_FILE: folder built from" "$hp" "GFF_FILE = 'other.gff3'" || return
+    cp -r "$P/refs/hp" "$P/refs/hp_rnafold"
+    sed -i 's/"RNAfold": "[^"]*"/"RNAfold": "0.0.1"/' "$P/refs/hp_rnafold/mirandmore_reference.json"
+    refused "RNAfold: folder '0.0.1'" "HAIRPINS_DIR = 'refs/hp_rnafold'" || return
+    refused "cannot be used with PREDICT_NOVEL_PREMIRS" "$hp" "PREDICT_NOVEL_PREMIRS = True" || return
+    refused "kind: folder genome_index, expected hairpins" "HAIRPINS_DIR = 'refs/g'" || return
+    mkdir "$P/refs/empty"
+    refused "no mirandmore_reference.json" "HAIRPINS_DIR = 'refs/empty'" || return
+    refused "which mirandmore -c deletes" "HAIRPINS_DIR = 'mirandmore_dbs/hp'" || return
+    ## a genome index built from another genome
+    synth "$P.seed8" --seed 8 || return
+    cmp -s "$P/genome.fa" "$P.seed8/genome.fa" && { echo "--seed 8 made the same genome"; return 1; }
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/g8 GENOME="$P.seed8/genome.fa" 2>&1) ||
+        { echo "build-genome-index of the --seed 8 genome failed:"; echo "$out" | tail -n 20; return 1; }
+    refused "was built from another genome" "BOWTIE_GENOME_INDEX = 'refs/g8/genome'" || return
+    grep -qF "ERROR: BOWTIE_GENOME_INDEX $P/refs/g8/genome was built from another genome:" "$P/run.log" ||
+        { echo "unexpected error message:"; tail -n 5 "$P/run.log"; return 1; }
+    [ ! -e "$P/mirandmore_dbs" ] && [ ! -e "$P/samples" ] || { echo "a refused dry run built files"; return 1; }
+    echo "refused $n mismatched folders"
+}
+
+case_reference_chrm_prefix() {
+    ## a GFF with a prefix on the chromosome names (CHRM_PREFIX_TO_REMOVE),
+    ## and a hairpins folder inside the project, which -c leaves intact
+    synth "$P" --gff-prefix xx --vars "CHRM_PREFIX_TO_REMOVE = 'xx'" || return
+    grep -q $'^xxchr1\t' "$P/hsa_test.gff3" || { echo "no xx prefix in hsa_test.gff3"; return 1; }
+    local mnm=$MIRANDMORE_HOME/mirandmore out
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) ||
+        { echo "build-hairpins failed:"; echo "$out" | tail -n 20; return 1; }
+    [ -s "$P/refs/hp/annotation_files/chrmfixed_hsa_test.gff3" ] ||
+        { echo "missing refs/hp/annotation_files/chrmfixed_hsa_test.gff3"; return 1; }
+    echo "HAIRPINS_DIR = 'refs/hp'" >> "$P/vars.py"
+    run_pipeline "$P" || pipeline_failed "$P" || return
+    local summary before
+    summary=$(check) || { echo "$summary"; return 1; }
+    [ ! -e "$P/mirandmore_dbs/annotation_files" ] || { echo "the run built mirandmore_dbs/annotation_files"; return 1; }
+    before=$(cd "$P" && folder_sums refs)
+    (cd "$P" && "$mnm" -c > clean.log 2>&1) || { echo "mirandmore -c failed, see $P/clean.log"; return 1; }
+    [ ! -e "$P/results/raw_data.txt" ] || { echo "mirandmore -c did not remove the results"; return 1; }
+    [ "$(cd "$P" && folder_sums refs)" == "$before" ] ||
+        { echo "mirandmore -c changed refs/hp, see $P/clean.log"; return 1; }
+    echo "$summary; folder in the project intact after -c"
 }
 
 for name in $SELECTED; do

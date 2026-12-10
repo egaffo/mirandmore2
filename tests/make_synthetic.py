@@ -41,9 +41,15 @@ ap.add_argument('--names', default = 'sampleA,sampleB',
                 help = 'the two sample names (default: %(default)s)')
 ap.add_argument('--vars', default = '',
                 help = "extra lines for vars.py, separated by ';'")
+ap.add_argument('--gff-prefix', default = '', metavar = 'PREFIX',
+                help = 'prepend PREFIX to the chromosome names of the GFF '
+                       '(for CHRM_PREFIX_TO_REMOVE)')
+ap.add_argument('--seed', type = int, default = 7,
+                help = 'the random seed: another seed makes another genome and '
+                       'other reads (default: %(default)s)')
 args = ap.parse_args()
 
-random.seed(7)
+random.seed(args.seed)
 out = args.out
 os.makedirs(os.path.join(out, 'data'), exist_ok=True)
 
@@ -92,7 +98,7 @@ mid = 1
 mature_names = {}
 for i, (name, c, start, strand, hp, arms) in enumerate(pres, 1):
     end = start + 83
-    gff.append('\t'.join([c, '.', 'miRNA_primary_transcript', str(start), str(end), '.', strand, '.',
+    gff.append('\t'.join([args.gff_prefix + c, '.', 'miRNA_primary_transcript', str(start), str(end), '.', strand, '.',
                           'ID=MI%07d;Alias=MI%07d;Name=%s' % (i, i, name)]))
     for arm in arms:
         rs, re_ = (11, 32) if arm == '5p' else (53, 74)          # coords within the 84-nt precursor
@@ -110,7 +116,7 @@ for i, (name, c, start, strand, hp, arms) in enumerate(pres, 1):
         else:
             mature_names[mname] = mid
             mid += 1
-        gff.append('\t'.join([c, '.', 'miRNA', str(gs), str(ge), '.', strand, '.',
+        gff.append('\t'.join([args.gff_prefix + c, '.', 'miRNA', str(gs), str(ge), '.', strand, '.',
                               'ID=%s;Alias=%s;Name=%s;Derives_from=MI%07d' % (mimat, mimat.split('_')[0], mname, i)]))
 open(os.path.join(out, 'hsa_test.gff3'), 'w').write('\n'.join(gff) + '\n')
 

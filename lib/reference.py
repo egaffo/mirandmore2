@@ -173,3 +173,51 @@ def fix_chrom_names(env, gff, prefix, target_dir):
     cmd = '''sed 's#^''' + prefix + '''##' $SOURCE > $TARGET'''
     return env.Command(os.path.join(target_dir, 'chrmfixed_${SOURCE.file}'),
                        env.File(gff), cmd)
+
+
+## The files of a hairpins folder (built by hairpins.py, see build_reference.py)
+_EXT = os.path.join('annotation_files', 'extended_annotation')
+_ANN = os.path.join('annotation_files', 'annotation')
+_EXT_IDX = os.path.join('bwt_ext_hairpins_index', 'hairpin.extended')
+_INDEX_FILES = [_EXT_IDX + s for s in ('.1.ebwt', '.2.ebwt', '.rev.1.ebwt', '.rev.2.ebwt')] + \
+               [os.path.join('bwt_ext_hairpins_index', f) for f in ('bwt.log', 'bwt.err')]
+_ANNOTATION_FILES = ['mature-table.txt', 'hairpin.species.folded',
+                     'hairpin.species.annotations.blob', 'hairpin.species.blob']
+## in the order of hairpins.py's ALL
+_ALL_FILES = _INDEX_FILES + \
+             [os.path.join(_ANN, f) for f in _ANNOTATION_FILES] + \
+             [os.path.join(_EXT, f) for f in _ANNOTATION_FILES] + \
+             [os.path.join(_EXT, f) for f in ('hairpin.extended.gff3', 'hairpin.extended.fa',
+                                              'hairpin.extended.fa.fai')]
+HAIRPIN_FOLDER_FILES = _ALL_FILES + ['hairpins.fa']
+
+
+def hairpin_files(folder, env):
+    """The files of the hairpins folder `folder` (an absolute path), as
+    hairpins.py returns them in a run: a dict with the same keys, whose nodes
+    are env.File() nodes without builders, so that mirandmore -c does not
+    delete them and the Depends on ALL still rebuild the samples if a
+    folder file changes."""
+    def node(path):
+        return env.File(os.path.join(folder, path))
+    return {
+        'MATURE_TABLE': node(os.path.join(_EXT, 'mature-table.txt')),
+        'HAIRPIN_EXTENDED_TO_FOLD': node(os.path.join(_EXT, 'hairpin.species.folded')),
+        'HAIRPIN_ANNOTATION_BLOB': node(os.path.join(_EXT, 'hairpin.species.annotations.blob')),
+        'EXT_HAIRPINS_FASTA': [node(os.path.join(_EXT, 'hairpin.extended.fa'))],
+        'EXT_PRE_BWT_IDX': os.path.join(folder, _EXT_IDX),
+        'EXTENDED_GFF': node(os.path.join(_EXT, 'hairpin.extended.gff3')),
+        'PRECURSORS_FASTA': node('hairpins.fa'),
+        'ALL': [node(path) for path in _ALL_FILES],
+    }
+
+
+def cleaned_folder(path, project_dir, cleaned_dirs):
+    """The folder of cleaned_dirs (relative to project_dir: the folders that
+    mirandmore -c deletes) that is or holds `path`, or None."""
+    real = os.path.realpath(path)
+    for name in cleaned_dirs:
+        top = os.path.realpath(os.path.join(project_dir, name))
+        if real == top or real.startswith(top + os.sep):
+            return name
+    return None

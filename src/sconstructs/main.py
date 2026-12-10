@@ -86,7 +86,75 @@ mirandmore_annotation_dir = os.path.join(mirandmore_dbs_dir, 'annotation_files')
 env.Replace(GFF_FILE = File(env['GFF_FILE']).abspath)
 ## both '' and "''" (the default) mean that chromosome names are not changed
 env.Replace(CHRM_PREFIX_TO_REMOVE = reference.chrm_prefix(env['CHRM_PREFIX_TO_REMOVE']))
-if env['CHRM_PREFIX_TO_REMOVE']:
+
+samples_dir = 'samples'
+results_dir = 'results'
+
+## REUSABLE REFERENCE FOLDERS (mirandmore build-hairpins, build-genome-index):
+## checked here, before anything is built (also with mirandmore -n)
+try:
+    with open(os.path.join(env['ENV']['MIRANDMORE_HOME'], 'VERSION')) as version_file:
+        VERSION = version_file.read().strip()
+except OSError:
+    VERSION = 'unknown'
+
+_checksums = {}
+def input_checksum(name):
+    '''sha256 of the GENOME or GFF_FILE of the run (computed once)'''
+    if name not in _checksums:
+        if not os.path.isfile(env[name]):
+            print('ERROR: file not found: ' + name + ' = ' + env[name])
+            Exit(1)
+        _checksums[name] = reference.sha256_file(env[name])
+    return _checksums[name]
+
+def refuse_cleaned_folder(name, folder):
+    '''mirandmore -c deletes these project folders, with anything inside'''
+    cleaned = reference.cleaned_folder(folder, Dir('#').abspath,
+                                       [mirandmore_dbs_dir, samples_dir, results_dir])
+    if cleaned:
+        print('ERROR: ' + name + ' ' + folder + ' is inside ' + cleaned +\
+              ', which mirandmore -c deletes: move it to another folder')
+        Exit(1)
+
+hairpins_dir = ''
+if env['HAIRPINS_DIR'] != '':
+    hairpins_dir = os.path.normpath(os.path.join(Dir('#').abspath, env['HAIRPINS_DIR']))
+    if env['PREDICT_NOVEL_PREMIRS']:
+        print('ERROR: HAIRPINS_DIR cannot be used with PREDICT_NOVEL_PREMIRS = True: '\
+              'the annotation includes the novel precursors of this project')
+        Exit(1)
+    refuse_cleaned_folder('HAIRPINS_DIR', hairpins_dir)
+    hairpins_manifest = reference.read_manifest(hairpins_dir)
+    if not os.path.isdir(hairpins_dir):
+        differences = ['the folder does not exist']
+    else:
+        ## a missing or unreadable manifest, another kind or format
+        differences = reference.compare(hairpins_manifest, 'hairpins', {}, {}, {})
+    if not differences:
+        ## the checksums of the original GENOME and GFF_FILE (not of the GFF
+        ## with fixed chromosome names), as build-hairpins records them
+        differences = reference.compare(hairpins_manifest, 'hairpins',
+                                        {'GENOME': input_checksum('GENOME'),
+                                         'GFF_FILE': input_checksum('GFF_FILE')},
+                                        reference.hairpin_parameters(env),
+                                        reference.tool_versions(['bedtools', 'RNAfold']))
+        missing = [f for f in reference.HAIRPIN_FOLDER_FILES
+                   if not os.path.isfile(os.path.join(hairpins_dir, f))]
+        if missing:
+            differences.append('missing file(s): ' + ', '.join(missing))
+    if differences:
+        print('ERROR: HAIRPINS_DIR ' + hairpins_dir + ' cannot be used:')
+        for message in differences:
+            print('  ' + message)
+        print('Rebuild it with mirandmore build-hairpins.')
+        Exit(1)
+    note = reference.version_note(hairpins_manifest, VERSION)
+    if note:
+        print(note)
+
+## with HAIRPINS_DIR, the folder has the GFF with fixed chromosome names
+if env['CHRM_PREFIX_TO_REMOVE'] and not hairpins_dir:
     fix_annotation_chrom_names = reference.fix_chrom_names(env, env['GFF_FILE'],
                                                            env['CHRM_PREFIX_TO_REMOVE'],
                                                            mirandmore_annotation_dir)
@@ -108,13 +176,31 @@ else:
     ## just use the first index file as mock
     env.Replace(BOWTIE_GENOME_INDEX = File(env['BOWTIE_GENOME_INDEX'] + ".1.ebwt").abspath[:-7])
     genome_bowtie_index = [File(env['BOWTIE_GENOME_INDEX'] + '.1.ebwt')]
+    ## an index built by mirandmore build-genome-index: check its genome
+    ## (an index without a manifest of its own is used unchecked)
+    index_dir, index_name = os.path.split(env['BOWTIE_GENOME_INDEX'])
+    index_manifest = reference.read_manifest(index_dir)
+    if index_manifest is not None and '_error' in index_manifest:
+        print('warning: BOWTIE_GENOME_INDEX not checked: ' +\
+              os.path.join(index_dir, reference.MANIFEST_NAME) + ' is unreadable: ' +\
+              index_manifest['_error'])
+    elif index_manifest is not None and index_manifest.get('kind') == 'genome_index' and \
+         index_manifest.get('index') == index_name:
+        refuse_cleaned_folder('BOWTIE_GENOME_INDEX', index_dir)
+        differences = reference.compare(index_manifest, 'genome_index',
+                                        {'GENOME': input_checksum('GENOME')}, {}, {})
+        if differences:
+            print('ERROR: BOWTIE_GENOME_INDEX ' + env['BOWTIE_GENOME_INDEX'] +\
+                  ' was built from another genome:')
+            for message in differences:
+                print('  ' + message)
+            Exit(1)
 
 
 
 bowtie_indexes.append(genome_bowtie_index)
 
 
-samples_dir = 'samples'
 samples = defaultdict(str)
 
 with open(env['META']) as csvfile:
@@ -285,7 +371,6 @@ for sample in sorted(samples.keys()):
 
 Clean('.', mirandmore_dbs_dir)
 
-results_dir = 'results'
 
 ## Precursor predictions
 env['NEW_PREMIRS_MIRS_GFF'] = None
@@ -308,13 +393,17 @@ else:
     env.Replace(PRECURSORS_FASTA = None)
 
 ## Prepare MiR&moRe annotation files and indexes (hairpins.fa,
-## annotation_files/, bwt_ext_hairpins_index/ in mirandmore_dbs)
-env_hairpins = env.Clone()
-hairpin_files = SConscript(os.path.join(mirandmore_dbs_dir, 'hairpins.py'),
-                           variant_dir = mirandmore_dbs_dir,
-                           src_dir = SCONSCRIPT_HOME,
-                           duplicate = 0,
-                           exports = '''env_hairpins ''')
+## annotation_files/, bwt_ext_hairpins_index/ in mirandmore_dbs), or use
+## those of HAIRPINS_DIR (nodes without builders: -c does not delete them)
+if hairpins_dir:
+    hairpin_files = reference.hairpin_files(hairpins_dir, env)
+else:
+    env_hairpins = env.Clone()
+    hairpin_files = SConscript(os.path.join(mirandmore_dbs_dir, 'hairpins.py'),
+                               variant_dir = mirandmore_dbs_dir,
+                               src_dir = SCONSCRIPT_HOME,
+                               duplicate = 0,
+                               exports = '''env_hairpins ''')
 
 env.Replace(PRECURSORS_FASTA = hairpin_files['PRECURSORS_FASTA'])
 env['MATURE_TABLE'] = hairpin_files['MATURE_TABLE']

@@ -24,7 +24,8 @@ from rna import PreAnnotation, PreExactResultSet
 from RNAMachine import rna_generator
 from reference import (make_manifest, write_manifest, read_manifest, compare,
                        parse_tool_version, version_note, sha256_file,
-                       hairpin_parameters)
+                       hairpin_parameters, hairpin_files, HAIRPIN_FOLDER_FILES,
+                       cleaned_folder)
 import parameters
 
 PRE_LEN = 140
@@ -436,6 +437,39 @@ def test_hairpin_parameters():
         {'EXTENDED_N': '30', 'CHRM_PREFIX_TO_REMOVE': ''}
     assert hairpin_parameters({'EXTENDED_N': '25', 'CHRM_PREFIX_TO_REMOVE': 'chr'}) == \
         {'EXTENDED_N': '25', 'CHRM_PREFIX_TO_REMOVE': 'chr'}
+
+
+def test_hairpin_files():
+    # a hairpins folder gives the run the same files as hairpins.py, as
+    # nodes without builders (here the paths the fake env.File returns)
+    class FakeEnv(object):
+        def File(self, path):
+            return 'File:' + path
+    src = open(os.path.join(MIRANDMORE_HOME, 'src', 'sconstructs', 'hairpins.py')).read()
+    built_keys = set(re.findall(r"^    '([A-Z_]+)':", src, re.M))
+    folder = os.path.join(os.sep, 'refs', 'hp')
+    files = hairpin_files(folder, FakeEnv())
+    assert set(files) == built_keys and len(built_keys) == 8
+    assert files['EXT_PRE_BWT_IDX'] == os.path.join(folder, 'bwt_ext_hairpins_index', 'hairpin.extended')
+    assert files['MATURE_TABLE'] == 'File:' + os.path.join(
+        folder, 'annotation_files', 'extended_annotation', 'mature-table.txt')
+    assert files['EXT_HAIRPINS_FASTA'] == ['File:' + os.path.join(
+        folder, 'annotation_files', 'extended_annotation', 'hairpin.extended.fa')]
+    assert files['PRECURSORS_FASTA'] == 'File:' + os.path.join(folder, 'hairpins.fa')
+    assert len(files['ALL']) == 17 and len(set(files['ALL'])) == 17
+    assert all(f.startswith('File:' + folder + os.sep) for f in files['ALL'])
+    assert set(f[len('File:' + folder + os.sep):] for f in files['ALL']) <= set(HAIRPIN_FOLDER_FILES)
+
+
+def test_cleaned_folder():
+    # a reference folder inside a folder that mirandmore -c deletes
+    with tempfile.TemporaryDirectory() as d:
+        cleaned = ['mirandmore_dbs', 'samples', 'results']
+        assert cleaned_folder(os.path.join(d, 'mirandmore_dbs', 'hp'), d, cleaned) == 'mirandmore_dbs'
+        assert cleaned_folder(os.path.join(d, 'results'), d, cleaned) == 'results'
+        assert cleaned_folder(os.path.join(d, 'refs', 'hp'), d, cleaned) is None
+        assert cleaned_folder(os.path.join(d, 'samples_hp'), d, cleaned) is None
+        assert cleaned_folder(d, d, cleaned) is None
 
 
 TESTS = [f for name, f in list(globals().items()) if name.startswith('test_') and callable(f)]
