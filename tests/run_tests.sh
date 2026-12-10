@@ -20,7 +20,7 @@ set -u
 TESTS_DIR=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
 MIRANDMORE_HOME=$(dirname "$TESTS_DIR")
 
-CASES="default common_srna_table novel_colliding noadapter_nonmirnas nomature same_fastq_names no_assigned_reads failing_tool unknown_parameter"
+CASES="default common_srna_table novel_colliding noadapter_nonmirnas nomature same_fastq_names no_assigned_reads failing_tool unknown_parameter reference_build"
 
 UNIT_ONLY=0
 SELECTED=""
@@ -212,6 +212,59 @@ case_unknown_parameter() {
     run_pipeline "$P" -n && { echo "the misspelled parameter was not detected"; return 1; }
     grep -m 1 'unknown parameter' "$P/run.log" ||
         { echo "the pipeline failed for another reason, see $P/run.log"; return 1; }
+}
+
+case_reference_build() {
+    ## the reference folders, built from inside the project with relative
+    ## paths: build, rerun (no-op), refusals, interrupted build
+    synth "$P" || return
+    local mnm=$MIRANDMORE_HOME/mirandmore out
+    local blob=refs/hp/annotation_files/extended_annotation/hairpin.species.annotations.blob
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) ||
+        { echo "build-hairpins failed:"; echo "$out" | tail -n 20; return 1; }
+    grep -q '"kind": "hairpins"' "$P/refs/hp/mirandmore_reference.json" ||
+        { echo "no hairpins manifest in refs/hp"; return 1; }
+    [ "$(echo "$out" | tail -n 1)" == "HAIRPINS_DIR = '$P/refs/hp'" ] ||
+        { echo "build-hairpins did not end with the HAIRPINS_DIR line:"; echo "$out" | tail -n 3; return 1; }
+    [ -s "$P/$blob" ] || { echo "missing $blob"; return 1; }
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/g 2>&1) ||
+        { echo "build-genome-index failed:"; echo "$out" | tail -n 20; return 1; }
+    [ -s "$P/refs/g/genome.1.ebwt" ] || { echo "missing refs/g/genome.1.ebwt"; return 1; }
+    grep -qxF "BOWTIE_GENOME_INDEX = '$P/refs/g/genome'" <<< "$out" ||
+        { echo "build-genome-index did not print the BOWTIE_GENOME_INDEX line"; return 1; }
+    ## rerun: up to date, nothing rebuilt
+    local mtime
+    touch -d '2 minutes ago' "$P/$blob"; mtime=$(stat -c %Y "$P/$blob")
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) ||
+        { echo "rerun of build-hairpins failed:"; echo "$out" | tail -n 20; return 1; }
+    grep -q 'is up to date' <<< "$out" || { echo "rerun not up to date:"; echo "$out" | tail -n 5; return 1; }
+    [ "$(stat -c %Y "$P/$blob")" == "$mtime" ] || { echo "rerun rebuilt $blob"; return 1; }
+    ## other parameters: refused, manifest unchanged
+    cp "$P/refs/hp/mirandmore_reference.json" "$P/manifest.copy"
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp EXTENDED_N=25 2>&1) &&
+        { echo "build-hairpins with EXTENDED_N=25 into refs/hp did not fail"; return 1; }
+    grep -qF "EXTENDED_N: folder '30', run '25'" <<< "$out" ||
+        { echo "no EXTENDED_N difference reported:"; echo "$out" | tail -n 5; return 1; }
+    cmp -s "$P/manifest.copy" "$P/refs/hp/mirandmore_reference.json" ||
+        { echo "the refused build changed the manifest"; return 1; }
+    ## run parameters are not taken on the command line
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/x META=meta.csv 2>&1) &&
+        { echo "build-hairpins took META"; return 1; }
+    grep -qF 'does not take parameter(s): META' <<< "$out" ||
+        { echo "META not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ ! -e "$P/refs/x" ] || { echo "the refused build left refs/x"; return 1; }
+    ## OUT with a space
+    out=$(cd "$P" && "$mnm" build-hairpins 'OUT=refs/a b' 2>&1) &&
+        { echo "build-hairpins took an OUT with a space"; return 1; }
+    grep -qF 'must not contain spaces' <<< "$out" ||
+        { echo "OUT with a space not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ ! -e "$P/refs/a b" ] || { echo "refs/a b was created"; return 1; }
+    ## interrupted build (no manifest): resumes and writes the manifest
+    rm "$P/refs/hp/mirandmore_reference.json"
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) ||
+        { echo "build-hairpins after removing the manifest failed:"; echo "$out" | tail -n 20; return 1; }
+    [ -s "$P/refs/hp/mirandmore_reference.json" ] || { echo "manifest not recreated"; return 1; }
+    echo "built and checked reference folders"
 }
 
 for name in $SELECTED; do

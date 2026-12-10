@@ -85,8 +85,7 @@ mirandmore_annotation_dir = os.path.join(mirandmore_dbs_dir, 'annotation_files')
 
 env.Replace(GFF_FILE = File(env['GFF_FILE']).abspath)
 ## both '' and "''" (the default) mean that chromosome names are not changed
-if str(env['CHRM_PREFIX_TO_REMOVE']).strip() in ("''", '""'):
-    env.Replace(CHRM_PREFIX_TO_REMOVE = '')
+env.Replace(CHRM_PREFIX_TO_REMOVE = reference.chrm_prefix(env['CHRM_PREFIX_TO_REMOVE']))
 if env['CHRM_PREFIX_TO_REMOVE']:
     fix_annotation_chrom_names = reference.fix_chrom_names(env, env['GFF_FILE'],
                                                            env['CHRM_PREFIX_TO_REMOVE'],

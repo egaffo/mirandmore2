@@ -148,6 +148,22 @@ def version_note(manifest, version):
     return None
 
 
+def chrm_prefix(value):
+    """CHRM_PREFIX_TO_REMOVE as main.py uses it: both '' and "''" (the
+    default) mean that chromosome names are not changed."""
+    if str(value).strip() in ("''", '""'):
+        return ''
+    return value
+
+
+def hairpin_parameters(env):
+    """The parameters a hairpins folder records and a run compares with it,
+    normalized the same way on both sides: {'EXTENDED_N': str,
+    'CHRM_PREFIX_TO_REMOVE': str}. `env` is a SCons environment or a dict."""
+    return {'EXTENDED_N': str(env['EXTENDED_N']),
+            'CHRM_PREFIX_TO_REMOVE': str(chrm_prefix(env['CHRM_PREFIX_TO_REMOVE']))}
+
+
 def fix_chrom_names(env, gff, prefix, target_dir):
     """Build a copy of the GFF without `prefix` at the start of the chromosome
     names: target_dir/chrmfixed_<GFF file name>. Returns the SCons nodes.

@@ -23,7 +23,8 @@ import rna
 from rna import PreAnnotation, PreExactResultSet
 from RNAMachine import rna_generator
 from reference import (make_manifest, write_manifest, read_manifest, compare,
-                       parse_tool_version, version_note, sha256_file)
+                       parse_tool_version, version_note, sha256_file,
+                       hairpin_parameters)
 import parameters
 
 PRE_LEN = 140
@@ -422,6 +423,17 @@ def test_run_parameters():
             f.write("GENOME = 'g.fa'\nNO_ADAPTER = True\nx = 1\n")
         assert parameters.unknown_vars_py_names(path, v.keys()) == ['NO_ADAPTER']
         assert parameters.unknown_vars_py_names(os.path.join(d, 'none.py'), keys) == []
+
+
+def test_hairpin_parameters():
+    # the values a hairpins folder records and a run compares, normalized
+    # as main.py does: '' and "''" (the default) both mean no prefix
+    assert hairpin_parameters({'EXTENDED_N': '30', 'CHRM_PREFIX_TO_REMOVE': "''"}) == \
+        {'EXTENDED_N': '30', 'CHRM_PREFIX_TO_REMOVE': ''}
+    assert hairpin_parameters({'EXTENDED_N': 30, 'CHRM_PREFIX_TO_REMOVE': ' "" '}) == \
+        {'EXTENDED_N': '30', 'CHRM_PREFIX_TO_REMOVE': ''}
+    assert hairpin_parameters({'EXTENDED_N': '25', 'CHRM_PREFIX_TO_REMOVE': 'chr'}) == \
+        {'EXTENDED_N': '25', 'CHRM_PREFIX_TO_REMOVE': 'chr'}
 
 
 TESTS = [f for name, f in list(globals().items()) if name.startswith('test_') and callable(f)]

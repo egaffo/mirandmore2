@@ -5,6 +5,12 @@
 ## usage: mirandmore [SCONS_OPTIONS]   e.g. mirandmore -j 4
 ##        mirandmore -h | --help       list the vars.py parameters
 ##        mirandmore --version
+##        mirandmore build-genome-index OUT=DIR [GENOME=...] [SCONS_OPTIONS]
+##        mirandmore build-hairpins OUT=DIR [GENOME=...] [GFF_FILE=...] [EXTENDED_N=...]
+##                   [CHRM_PREFIX_TO_REMOVE=...] [CPUS=N] [SCONS_OPTIONS]
+##            build a reusable reference folder in DIR (relative paths are
+##            relative to the current directory, whose vars.py, if any, gives
+##            the defaults); add -h to list the command's parameters
 ##
 ## The pipeline's own scripts are found in src/utils and lib/ next to this
 ## launcher (also when it is called through a symbolic link, as in a conda
@@ -50,5 +56,66 @@ for arg in "$@"; do
         args+=("$arg")
     fi
 done
+
+is_help() {  ## is -h or --help among the arguments?
+    local arg
+    for arg; do [[ "$arg" == -h || "$arg" == --help ]] && return 0; done
+    return 1
+}
+
+## the commands that build reusable reference folders: SCons runs in OUT
+## (its state, .sconsign, stays there) on build_reference.py. (Not named
+## reference.py: SCons puts the SConstruct directory first in sys.path, and
+## "import reference" must load lib/reference.py.)
+
+if [[ "${args[0]:-}" == build-genome-index || "${args[0]:-}" == build-hairpins ]]; then
+    export MNM_COMMAND=${args[0]}
+    export MNM_CALLER_DIR=$PWD
+    args=("${args[@]:1}")
+    reference_sconstruct=$MIRANDMORE_HOME/src/sconstructs/build_reference.py
+    if is_help "${args[@]}"; then
+        exec scons -f "$reference_sconstruct" "${args[@]}"
+    fi
+    out=""
+    out_i=""
+    for i in "${!args[@]}"; do
+        if [[ "${args[$i]}" == OUT=* ]]; then
+            out=${args[$i]#OUT=}
+            out_i=$i
+        fi
+    done
+    if [ -z "$out" ]; then
+        echo "ERROR: OUT=DIR is required: mirandmore $MNM_COMMAND OUT=DIR ..." >&2
+        exit 1
+    fi
+    if [[ "$out" == *[[:space:]]* ]]; then
+        echo "ERROR: OUT must not contain spaces (the pipeline commands do not quote paths): '$out'" >&2
+        exit 1
+    fi
+    [[ "$out" == /* ]] || out=$PWD/$out
+    args[$out_i]="OUT=$out"
+    ## the first directory that mkdir creates, if any
+    created=""
+    if [ ! -e "$out" ]; then
+        created=$out
+        while [ ! -e "$(dirname "$created")" ]; do created=$(dirname "$created"); done
+    fi
+    mkdir -p "$out" || exit 1
+    ## -Q: no SCons progress lines, so that the output ends with the line
+    ## to put in vars.py
+    scons -Q -C "$out" -f "$reference_sconstruct" "${args[@]}"
+    status=$?
+    ## refused before building (e.g. a wrong parameter): do not leave the
+    ## new, still empty, directories behind
+    if [ $status != 0 ] && [ -n "$created" ]; then
+        find "$created" -depth -type d -empty -delete 2> /dev/null
+    fi
+    exit $status
+fi
+
+if is_help "${args[@]}"; then
+    echo "mirandmore build-genome-index OUT=DIR ...  build a reusable Bowtie genome index (BOWTIE_GENOME_INDEX); -h for its parameters"
+    echo "mirandmore build-hairpins OUT=DIR ...      build a reusable miRNA annotation folder (HAIRPINS_DIR); -h for its parameters"
+fi
 
 exec scons -f "$MIRANDMORE_HOME/src/sconstructs/main.py" "${args[@]}"
