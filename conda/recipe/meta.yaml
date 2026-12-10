@@ -43,6 +43,7 @@ test:
   commands:
     - mirandmore --version | grep -F "{{ version }}"
     - mirandmore -h | grep -q MIN_MORNA_LEN
+    - mirandmore build-hairpins -h | grep -q EXTENDED_N
     - for s in convert_bowtie_output.pl excise_precursors_iterative_final.pl parse_mappings.pl miRDeep2_core_algorithm.pl; do command -v $s; done
     # unit tests and one end-to-end run on a small synthetic project (about 10 s)
     - $PREFIX/share/{{ name }}/tests/run_tests.sh default

@@ -11,7 +11,7 @@ The unit tests need Python only (`test_filter_trimmed` also needs HTSeq and
 is skipped without it). The end-to-end tests run the whole pipeline through
 the `mirandmore` launcher, so they need all the dependencies (the conda
 environment, see the main README); `run_tests.sh` first checks that the tools, HTSeq,
-Biopython and the R packages are available. They take less than a minute.
+Biopython and the R packages are available. The 13 end-to-end cases take a few minutes.
 
 Each end-to-end case builds a project in a new temporary directory, deleted
 when every test passes. Set `MNM_TEST_DIR` to build them elsewhere (never
@@ -49,6 +49,13 @@ Packaging:
   same dependencies, and the recipe has the version in `VERSION` (skipped in
   an installed package, which has neither file)
 
+Reference folders (`lib/reference.py`, `lib/parameters.py`, `src/sconstructs/main.py`):
+
+- the manifest (`mirandmore_reference.json`): written and read back, differences in checksums, parameters and tools are reported, damaged manifests are refused, tool version parsing, the note for another miR&moRe2 version
+- the run parameters (`HAIRPINS_DIR` follows `BOWTIE_GENOME_INDEX`), the files a hairpins folder provides to a run, and the run with `-c` (folder checks skipped)
+
+There are 22 unit tests.
+
 ## End-to-end tests
 
 `make_synthetic.py` builds a small project: a genome of two random 60-kb
@@ -80,6 +87,10 @@ the second one: both samples must report them as the same small RNA.
 | `no_assigned_reads` | no small RNA passes `MIN_COUNT`: the pipeline ends without errors, with empty result tables listing both samples |
 | `failing_tool` | every read is filtered out, so bowtie fails: the pipeline must stop with an error |
 | `unknown_parameter` | a misspelled parameter in `vars.py` stops the pipeline |
+| `reference_build` | `build-genome-index` and `build-hairpins`: folders, manifests and the `vars.py` lines printed; a rerun is "up to date" and rebuilds nothing; other parameters, run parameters on the command line, an unsafe or missing `OUT` and an unset `GENOME` are refused; a build without manifest resumes |
+| `reference_reuse` | a run with `BOWTIE_GENOME_INDEX` and `HAIRPINS_DIR` (relative paths) builds nothing in the project and gives the same result tables as a run that builds everything; `mirandmore -c` leaves the folders intact |
+| `reference_refused` | a run refuses a hairpins folder of another `EXTENDED_N`, GFF, RNAfold version, kind, or without manifest, one inside `mirandmore_dbs/`, `PREDICT_NOVEL_PREMIRS = True` with `HAIRPINS_DIR`, and a genome index of another genome or format; nothing is built by a refused run |
+| `reference_chrm_prefix` | `CHRM_PREFIX_TO_REMOVE` with a hairpins folder (inside the project): same counts, folder intact after `-c` |
 
 To inspect a case by hand:
 

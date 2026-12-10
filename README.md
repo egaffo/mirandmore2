@@ -96,6 +96,37 @@ For instance, you can download pre-built Bowtie indexes from the [Bowtie website
 
 N.B: set the reference genome parameter with the FASTA sequence used to build the genome index.      
 
+Reuse the genome index and the miRNA annotation
+-----------------------------------------------
+
+Every project builds, in its own `mirandmore_dbs/`, the Bowtie genome index (hours for a human genome) and the miRNA annotation files (extended hairpins, their sequences, mature tables, RNAfold foldings, annotation objects and the Bowtie index of the extended hairpins; minutes). They depend on the reference data and a few parameters, not on the samples, so you can build them once in a folder of your choice and reuse them in many projects.
+
+Two commands build the folders (run them in any directory; if it has a vars.py, its values are the defaults, and the command line wins):
+
+    mirandmore build-genome-index OUT=/refs/hg38_index GENOME=/refs/hg38.fa -j 4
+    mirandmore build-hairpins OUT=/refs/hg38_hairpins GENOME=/refs/hg38.fa GFF_FILE=/refs/hsa.gff3 EXTENDED_N=30
+
+  - `build-genome-index` builds the Bowtie index of `GENOME`.
+  - `build-hairpins` builds the miRNA annotation files from `GENOME` and `GFF_FILE`; it also accepts `EXTENDED_N`, `CHRM_PREFIX_TO_REMOVE` and `CPUS`.
+  - On the command line only the command's own parameters are accepted (`mirandmore build-hairpins -h` lists them). In vars.py any run parameter is accepted and only the command's own are used.
+  - `OUT` is relative to the current directory and may contain only letters, digits and `. _ / + -`. It must be a separate folder: not the project folder, and not the folder of `GENOME` or `GFF_FILE`.
+
+At the end each command prints the line to put in the vars.py of your projects:
+
+    BOWTIE_GENOME_INDEX = '/refs/hg38_index/hg38'
+    HAIRPINS_DIR = '/refs/hg38_hairpins'
+
+Each folder has a manifest, `mirandmore_reference.json`, written when the build is complete. It records the miR&moRe2 version, the inputs (size and SHA-256 checksum: moving or copying the genome does not matter, editing it does), the parameters and the versions of the tools used. Running a build command again on the same folder prints "is up to date" and builds nothing. With different inputs or parameters it stops with an error and changes nothing: choose another `OUT` or delete the folder. An interrupted build resumes when you run the command again.
+
+What a run checks:
+
+  - `HAIRPINS_DIR` is refused, with an error naming both values, if the folder was built from a `GENOME` or `GFF_FILE` with different content, or with a different `EXTENDED_N`, `CHRM_PREFIX_TO_REMOVE`, bedtools version or RNAfold (ViennaRNA) version than the run's, if it is another kind of folder or format, or if it has no manifest (e.g. a failed build). A different miR&moRe2 version only prints a note.
+  - `BOWTIE_GENOME_INDEX` keeps its meaning (the path and name of the index, as printed by `build-genome-index`). If the index folder has a genome index manifest for that index, the run checks that the genome has the same checksum; any other index (e.g. downloaded from the Bowtie website) is used without checks, as before.
+  - `HAIRPINS_DIR` cannot be used with `PREDICT_NOVEL_PREMIRS = True`: the annotation then includes the novel precursors of the project and cannot be reused. The genome index can still be reused.
+  - `mirandmore -c` never deletes files of these folders and skips the checks, so that a project can be cleaned after a tool update. A reference folder inside the project's `mirandmore_dbs/`, `samples/` or `results/` is refused, because `-c` deletes those.
+
+Runs only read the folders: several users can share them if the files are readable. Results are the same as when the project builds everything itself.
+
 Already adapter trimmed input reads
 -----------------------------------
 
@@ -148,6 +179,9 @@ GFF_FILE: The miRNA annotation file in GFF3
     default: hsa.gff3
 
 BOWTIE_GENOME_INDEX: The path and name of an already computed Bowtie genome index. Setting this parameter will skip the (long) generation of the index
+    default: 
+
+HAIRPINS_DIR: A folder made by mirandmore build-hairpins, to use instead of building the miRNA annotation files in the project. Not with PREDICT_NOVEL_PREMIRS
     default: 
 
 PREDICT_NOVEL_PREMIRS: Wether to enable novel precursor prediction with miRDeep2

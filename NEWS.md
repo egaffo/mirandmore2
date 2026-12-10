@@ -1,5 +1,27 @@
 # miR&moRe2 news
 
+## v0.4.0 (unreleased)
+
+### Reusable reference folders
+
+- `mirandmore build-genome-index OUT=DIR` builds the Bowtie genome index and
+  `mirandmore build-hairpins OUT=DIR` builds the miRNA annotation files
+  (extended hairpins, mature tables, foldings, blobs, Bowtie index of the
+  extended hairpins) in a folder outside any project. They print the line to
+  put in `vars.py`. A rerun on the same inputs is "up to date", a different
+  input is refused, an interrupted build resumes. See README.md.
+- New parameter `HAIRPINS_DIR`: a run uses the folder instead of building the
+  annotation. `BOWTIE_GENOME_INDEX` is unchanged.
+- Each folder has a manifest (`mirandmore_reference.json`) with the input
+  checksums, parameters and tool versions. A run refuses a hairpins folder
+  built from a different genome, GFF, `EXTENDED_N`, `CHRM_PREFIX_TO_REMOVE`,
+  bedtools or RNAfold version, and checks a genome index against the genome
+  when its folder has a manifest.
+- `HAIRPINS_DIR` cannot be used with `PREDICT_NOVEL_PREMIRS = True`.
+- `mirandmore -c` never deletes the files of a reference folder; a reference
+  folder inside the project's `mirandmore_dbs/`, `samples/` or `results/` is
+  refused.
+
 ## v0.3.0 (2026-12-09)
 
 This release fixes bugs that kept miR&moRe2 from working with current
