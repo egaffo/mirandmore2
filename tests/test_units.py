@@ -567,6 +567,27 @@ def test_stamp_and_folder_files():
         assert missing_files(d, ['g.fa', 'g.1.ebwt', STAMP_NAME]) == ['g.1.ebwt']
 
 
+def test_folder_unchanged():
+    # "up to date" only if, after the (slow) checks, the manifest is the
+    # same and no build has started (stamp) meanwhile
+    import reference
+    with tempfile.TemporaryDirectory() as d:
+        m = _manifest_fixture(d)[4]
+        assert reference.folder_snapshot(d) == (None, False)
+        write_manifest(d, m)
+        before = reference.folder_snapshot(d)
+        assert before[0] is not None and before[1] is False
+        assert reference.folder_unchanged(before, reference.folder_snapshot(d))
+        write_manifest(d, m, STAMP_NAME)                  # a repair started
+        assert not reference.folder_unchanged(before, reference.folder_snapshot(d))
+        os.remove(os.path.join(d, STAMP_NAME))
+        os.remove(os.path.join(d, MANIFEST_NAME))         # manifest removed
+        assert not reference.folder_unchanged(before, reference.folder_snapshot(d))
+        write_manifest(d, dict(m, created='2000-01-01'))  # rewritten
+        assert not reference.folder_unchanged(before, reference.folder_snapshot(d))
+        assert not reference.folder_unchanged((None, False), (None, False))
+
+
 def test_lock_folder():
     # one build per folder: a second process cannot take the lock
     with tempfile.TemporaryDirectory() as d:

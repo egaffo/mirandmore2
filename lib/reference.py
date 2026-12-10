@@ -277,6 +277,23 @@ def project_cleaned_ancestor(path, cleaned_dirs, project_files=('vars.py', 'meta
         folder = parent
 
 
+def folder_snapshot(folder):
+    """(the manifest bytes or None, whether the stamp exists) of `folder`."""
+    try:
+        with open(os.path.join(folder, MANIFEST_NAME), 'rb') as f:
+            manifest = f.read()
+    except OSError:
+        manifest = None
+    return manifest, os.path.exists(os.path.join(folder, STAMP_NAME))
+
+
+def folder_unchanged(before, after):
+    """Whether a folder checked without its lock may be reported up to date:
+    the folder_snapshot() taken before and after the checks are equal,
+    with a manifest and no stamp (no build started meanwhile)."""
+    return before == after and after[0] is not None and not after[1]
+
+
 _LOCKS = []
 
 

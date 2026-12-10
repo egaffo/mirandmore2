@@ -376,6 +376,13 @@ case_reference_build() {
         grep -qxF "ERROR: option ${opt%%[ =]*} is not allowed with mirandmore build-hairpins" <<< "$out" ||
             { echo "$opt not refused:"; echo "$out" | tail -n 5; return 1; }
     done
+    ## also clustered with other short options; clusters without them work
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp "-kC$P/kc" 2>&1) && { echo "build-hairpins took -kC"; return 1; }
+    grep -qxF "ERROR: option -kC$P/kc is not allowed with mirandmore build-hairpins (it holds -C, -f, -u, -U, -D or -Y: pass options separately)" <<< "$out" ||
+        { echo "-kC not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ ! -e "$P/kc" ] || { echo "the refused build made $P/kc"; return 1; }
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp -kj2 2>&1) && grep -q 'is up to date' <<< "$out" ||
+        { echo "build-hairpins -kj2 failed:"; echo "$out" | tail -n 5; return 1; }
     ## a missing log file of the genome index does not trigger a rebuild
     mv "$P/refs/g/bwt.log" "$P/bwt.log.copy"
     out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/g 2>&1) && grep -q 'is up to date' <<< "$out" ||

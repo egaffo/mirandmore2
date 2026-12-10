@@ -203,6 +203,7 @@ def differences(manifest):
 def check_state(final):
     '''Stop if OUT is up to date or refused; otherwise return its manifest
     (None if it has none). `final`: print the notes (the last check).'''
+    snapshot = reference.folder_snapshot('.')
     existing, stamp = read_state()
     refuse_foreign(existing, stamp)
     ## a folder with a manifest is not built again: up to date, or
@@ -222,6 +223,10 @@ def check_state(final):
         missing = reference.missing_files('.', expected)
         note = reference.version_note(existing, VERSION)
         if not missing:
+            ## (unless a build started while the inputs were hashed: then
+            ## the locked check decides)
+            if not reference.folder_unchanged(snapshot, reference.folder_snapshot('.')):
+                return existing
             if note:
                 print(note)
             print('OUT is up to date. Set in vars.py:')
