@@ -10,6 +10,7 @@ def get_matching_nodes(nodelist, rexpression):
 
 
 import parameters
+import reference
 
 vars = Variables('vars.py')
 parameters.add_run_parameters(vars)
@@ -87,12 +88,9 @@ env.Replace(GFF_FILE = File(env['GFF_FILE']).abspath)
 if str(env['CHRM_PREFIX_TO_REMOVE']).strip() in ("''", '""'):
     env.Replace(CHRM_PREFIX_TO_REMOVE = '')
 if env['CHRM_PREFIX_TO_REMOVE']:
-    fix_annotation_chrom_names_cmd = '''sed 's#^''' + env['CHRM_PREFIX_TO_REMOVE'] +\
-                                     '''##' $SOURCE > $TARGET'''
-    fix_annotation_chrom_names = env.Command(os.path.join(mirandmore_annotation_dir, 
-                                                'chrmfixed_${SOURCE.file}'), 
-                                            File(env['GFF_FILE']), 
-                                            fix_annotation_chrom_names_cmd)
+    fix_annotation_chrom_names = reference.fix_chrom_names(env, env['GFF_FILE'],
+                                                           env['CHRM_PREFIX_TO_REMOVE'],
+                                                           mirandmore_annotation_dir)
     env.Replace(GFF_FILE = fix_annotation_chrom_names)
 
 bowtie_indexes = []
@@ -307,72 +305,26 @@ if env['PREDICT_NOVEL_PREMIRS']:
     env.Replace(GFF_FILE = novel_premirs['GFF_FILE'])
     env.Replace(NEW_PREMIRS_MIRS_GFF = novel_premirs['NEW_PREMIRS_MIRS_GFF'])
 else:
-    ## USE ONLY KNOWN MIRS
-    precursors_fasta_cmd = '''grep miRNA_primary_transcript ${SOURCES[1]}| '''\
-                           '''sed "s/miRNA_primary_transcript\\(.\\+\\)'''\
-                           '''Name=\\(.\\+\\)/\\2\\1Name=\\2/" '''\
-                           '''| bedtools getfasta -s -name -fi '''\
-                           '''${SOURCES[0]} -bed - |'''\
-                           '''sed -E 's/^>([^:(]+).*/>\\1/' - >${TARGET}'''
-    
-    precursors_fasta_sources = [File(env['GENOME']), env['GFF_FILE']]
-    precursors_fasta_target = os.path.join(mirandmore_dbs_dir, 'hairpins.fa')
-    precursors_fasta = env.Command(precursors_fasta_target, 
-                                   precursors_fasta_sources, 
-                                   precursors_fasta_cmd)
-    
-    env.Replace(PRECURSORS_FASTA = precursors_fasta)
-    
-    ## TODO?
-    #matures_fasta_cmd = '''grep "miRNA\s" ${SOURCES[1]}| '''\
-    #                   '''sed "s/miRNA\(.\+\)'''\
-    #                   '''Name=\([^;]\+\)/\\2\\1Name=\\2/" '''\
-    #                   '''| bedtools getfasta -s -name -fi '''\
-    #                   '''${SOURCES[0]} -bed - |'''\
-    #                   '''sed -r "s@::.+:[0-9]+-[0-9]+\([-+]\)@@" - >${TARGET}'''
+    ## USE ONLY KNOWN MIRS: hairpins.py builds hairpins.fa from the genome
+    env.Replace(PRECURSORS_FASTA = None)
 
-    #matures_fasta = env.Command(os.path.join(mirandmore_dbs_dir, 'matures.fa'), 
-    #                            [File(env['GENOME']), env['GFF_FILE'], 
-    #                            matures_fasta_cmd)
+## Prepare MiR&moRe annotation files and indexes (hairpins.fa,
+## annotation_files/, bwt_ext_hairpins_index/ in mirandmore_dbs)
+env_hairpins = env.Clone()
+hairpin_files = SConscript(os.path.join(mirandmore_dbs_dir, 'hairpins.py'),
+                           variant_dir = mirandmore_dbs_dir,
+                           src_dir = SCONSCRIPT_HOME,
+                           duplicate = 0,
+                           exports = '''env_hairpins ''')
 
-
-
-## Prepare MiR&moRe annotation files and indexes
-env_annotation = env.Clone()
-env_annotation['GENOME_FASTA'] = File(env['GENOME'])
-
-mirandmore_annotation = SConscript(os.path.join(mirandmore_annotation_dir, 
-                                                'annotations.py'), 
-                                   variant_dir = mirandmore_annotation_dir, 
-                                   src_dir = SCONSCRIPT_HOME,
-                                   duplicate = 0,
-                                   exports = '''env_annotation ''')
-
-env['MATURE_TABLE'] = mirandmore_annotation[0]['extended_annotation'][0][0]
-env['HAIRPIN_EXTENDED_TO_FOLD'] = mirandmore_annotation[0]['extended_annotation'][1][0]
-env['HAIRPIN_ANNOTATION_BLOB'] = mirandmore_annotation[0]['extended_annotation'][2][0]       
-env['EXT_HAIRPINS_FASTA'] = mirandmore_annotation[1][1]
-
-Clean('.', mirandmore_annotation_dir)
-
-## BUILD EXTENDED HAIRPINS SEQUENCE INDEX FOR BOWTIE
-ext_hairpins_index_dir = os.path.join(mirandmore_dbs_dir, 'bwt_ext_hairpins_index')
-
-env_bowtie_index = env.Clone()
-#env_bowtie_index['FASTA_TO_INDEX'] = File(mirandmore_annotation[1][1][0])
-env_bowtie_index['FASTA_TO_INDEX'] = env['EXT_HAIRPINS_FASTA']
-ext_hairpins_bowtie_index = SConscript(os.path.join(ext_hairpins_index_dir, 
-                                                    'bowtie_index.py'),
-                                 variant_dir = ext_hairpins_index_dir,
-                                 src_dir = SCONSCRIPT_HOME,
-                                 duplicate = 0,
-                                 exports = '''env_bowtie_index ''')
-
-env['EXT_PRE_BWT_IDX'] = str(ext_hairpins_bowtie_index[0]).replace('.1.ebwt', '')
+env.Replace(PRECURSORS_FASTA = hairpin_files['PRECURSORS_FASTA'])
+env['MATURE_TABLE'] = hairpin_files['MATURE_TABLE']
+env['HAIRPIN_EXTENDED_TO_FOLD'] = hairpin_files['HAIRPIN_EXTENDED_TO_FOLD']
+env['HAIRPIN_ANNOTATION_BLOB'] = hairpin_files['HAIRPIN_ANNOTATION_BLOB']
+env['EXT_HAIRPINS_FASTA'] = hairpin_files['EXT_HAIRPINS_FASTA']
+env['EXT_PRE_BWT_IDX'] = hairpin_files['EXT_PRE_BWT_IDX']
 
 bowtie_indexes.append(genome_bowtie_index)
-
-Clean('.', ext_hairpins_index_dir)
 
 ## Gene annotation for the non-miRNA reads, sorted as the alignments are
 ## sorted in non_mirnas.py (bedtools coverage -sorted fails on the usual
@@ -411,12 +363,8 @@ for sample in sorted(samples.keys()):
                            duplicate = 0,
                            exports = '''env_quantify ''')
     
-    Depends(quantify_sample[0], ext_hairpins_bowtie_index)
-
     ## Must set explicit dependencies since the code in 'rna.py' library may hide dependencies
-    Depends(quantify_sample[0], 
-            [mirandmore_annotation[0][f] for f in list(mirandmore_annotation[0].keys())] +\
-            [mirandmore_annotation[1]])
+    Depends(quantify_sample[0], hairpin_files['ALL'])
     
     quantify_results[sample] = quantify_sample[1]
     results[sample]['quantify'] = quantify_sample[0]
@@ -536,7 +484,7 @@ summary_tables = SConscript(os.path.join(results_dir, 'summarize_tables.py'),
 ## COMPUTE AND SAVE SRNA GENOMIC COORDINATES,
 ## INCLUDING NOVEL ONES
 results_gff_sources = [summary_tables[1],  
-                       mirandmore_annotation[1][0]] 
+                       hairpin_files['EXTENDED_GFF']] 
 #'raw_variants.txt','hairpin.extended.gff3'
 
 results_gff_cmd = '''tail -n +2 ${SOURCES[0]} | '''\

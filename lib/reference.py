@@ -146,3 +146,14 @@ def version_note(manifest, version):
     if built != version:
         return 'note: folder built with miR&moRe2 %s, this is %s' % (built, version)
     return None
+
+
+def fix_chrom_names(env, gff, prefix, target_dir):
+    """Build a copy of the GFF without `prefix` at the start of the chromosome
+    names: target_dir/chrmfixed_<GFF file name>. Returns the SCons nodes.
+
+    `env` is a SCons environment (SCons is not imported here, so that the
+    module loads without it); `gff` a path or a node."""
+    cmd = '''sed 's#^''' + prefix + '''##' $SOURCE > $TARGET'''
+    return env.Command(os.path.join(target_dir, 'chrmfixed_${SOURCE.file}'),
+                       env.File(gff), cmd)
