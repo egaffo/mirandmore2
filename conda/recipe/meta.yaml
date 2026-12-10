@@ -1,7 +1,7 @@
 {% set name = "mirandmore2" %}
-{% set version = "0.3.0" %}
+{% set version = "0.4.0" %}
 {# sha256 of the GitHub archive of the v{{ version }} tag:
-   curl -sL https://github.com/egaffo/mirandmore2/archive/refs/tags/v0.3.0.tar.gz | sha256sum #}
+   curl -sL https://github.com/egaffo/mirandmore2/archive/refs/tags/v0.4.0.tar.gz | sha256sum #}
 {% set sha256 = "REPLACE_WITH_THE_SHA256_OF_THE_RELEASE_ARCHIVE" %}
 
 package:

@@ -1,6 +1,9 @@
 # miR&moRe2 news
 
-## v0.4.0 (unreleased)
+## v0.4.0 (2026-12-10)
+
+Results are the same as with v0.3.0, and `vars.py` files of v0.3.0 work
+unchanged.
 
 ### Reusable reference folders
 

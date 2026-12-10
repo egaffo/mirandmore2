@@ -33,17 +33,17 @@ Requirements: Docker 23 or later (BuildKit is the default builder; the script en
 2. Run the build script with a tag:
 
    ```bash
-   docker/build_container_withTag.sh v0.3.0
+   docker/build_container_withTag.sh v0.4.0
    ```
 
    `docker/build_container_withTag.sh -h` shows all the options. The script can be run from any directory. It:
 
    - stops if tracked files have uncommitted changes (override with `--allow-dirty`), so that every image matches a commit;
    - asks for confirmation (skip with `-y`);
-   - builds the image `mirandmore2:v0.3.0`, labelled with the commit (`git describe`);
+   - builds the image `mirandmore2:v0.4.0`, labelled with the commit (`git describe`);
    - runs the regression tests (`tests/run_tests.sh`) inside the image; if a test fails, or the tests are missing, no image is produced;
    - writes the logs (see "Build logs" below);
-   - exports the image to `docker/build/mirandmore2_v0.3.0.tar`.
+   - exports the image to `docker/build/mirandmore2_v0.4.0.tar`.
 
    Options:
 
@@ -62,15 +62,15 @@ Requirements: Docker 23 or later (BuildKit is the default builder; the script en
 3. Check the image:
 
    ```bash
-   docker run --rm mirandmore2:v0.3.0 cat /mirandmore2/TOOL_VERSIONS.txt
-   docker image inspect mirandmore2:v0.3.0 \
+   docker run --rm mirandmore2:v0.4.0 cat /mirandmore2/TOOL_VERSIONS.txt
+   docker image inspect mirandmore2:v0.4.0 \
        --format '{{ index .Config.Labels "org.opencontainers.image.version" }}'
    ```
 
 Without the script, the equivalent command from the repository root is:
 
 ```bash
-DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile -t mirandmore2:v0.3.0 \
+DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile -t mirandmore2:v0.4.0 \
     --build-arg GIT_COMMIT=$(git rev-parse --short HEAD) \
     --build-arg GIT_DESCRIBE=$(git describe --tags --always --dirty) .
 ```
@@ -142,7 +142,7 @@ docker run --rm \
     -u $(id -u):$(id -g) \
     -v "$PWD":/data \
     -v /path/to/references:/ref:ro \
-    mirandmore2:v0.3.0 mirandmore
+    mirandmore2:v0.4.0 mirandmore
 ```
 
 - `-u $(id -u):$(id -g)` makes the output files belong to you instead of root.
@@ -153,7 +153,7 @@ docker run --rm \
 To open a shell in the container, for example to inspect a failed run:
 
 ```bash
-docker run --rm -it -u $(id -u):$(id -g) -v "$PWD":/data mirandmore2:v0.3.0 bash
+docker run --rm -it -u $(id -u):$(id -g) -v "$PWD":/data mirandmore2:v0.4.0 bash
 ```
 
 The results are written to `results/` in the project directory (see "Output" in the main `README.md`).
@@ -163,7 +163,7 @@ The results are written to `results/` in the project directory (see "Output" in 
 Most HPC clusters do not allow Docker but provide Apptainer (formerly Singularity). Convert the exported archive into a `.sif` image once, on any machine with Apptainer:
 
 ```bash
-apptainer build mirandmore2_v0.3.0.sif docker-archive://docker/build/mirandmore2_v0.3.0.tar
+apptainer build mirandmore2_v0.4.0.sif docker-archive://docker/build/mirandmore2_v0.4.0.tar
 ```
 
 Then run from the project directory:
@@ -173,7 +173,7 @@ cd /path/to/myproject
 apptainer exec --cleanenv \
     --bind /path/to/references:/ref \
     --pwd "$PWD" \
-    /path/to/mirandmore2_v0.3.0.sif mirandmore
+    /path/to/mirandmore2_v0.4.0.sif mirandmore
 ```
 
 - Apptainer runs as your user and mounts your home and the current directory automatically. Other directories (scratch, references) need `--bind`.
@@ -188,11 +188,11 @@ With Singularity, replace `apptainer` with `singularity`; the options are the sa
 - **Through a registry** (Docker Hub, GitHub Container Registry):
 
   ```bash
-  docker tag mirandmore2:v0.3.0 <user>/mirandmore2:v0.3.0
-  docker push <user>/mirandmore2:v0.3.0
+  docker tag mirandmore2:v0.4.0 <user>/mirandmore2:v0.4.0
+  docker push <user>/mirandmore2:v0.4.0
   ```
 
-  Users can then run `docker pull <user>/mirandmore2:v0.3.0` or `apptainer build mirandmore2.sif docker://<user>/mirandmore2:v0.3.0`.
+  Users can then run `docker pull <user>/mirandmore2:v0.4.0` or `apptainer build mirandmore2.sif docker://<user>/mirandmore2:v0.4.0`.
 
 ## Troubleshooting
 
