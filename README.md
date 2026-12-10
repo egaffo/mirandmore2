@@ -103,25 +103,28 @@ Every project builds, in its own `mirandmore_dbs/`, the Bowtie genome index (hou
 
 Two commands build the folders (run them in any directory; if it has a vars.py, its values are the defaults, and the command line wins):
 
-    mirandmore build-genome-index OUT=/refs/hg38_index GENOME=/refs/hg38.fa -j 4
+    mirandmore build-genome-index OUT=/refs/hg38_index GENOME=/refs/hg38.fa
     mirandmore build-hairpins OUT=/refs/hg38_hairpins GENOME=/refs/hg38.fa GFF_FILE=/refs/hsa.gff3 EXTENDED_N=30
 
-  - `build-genome-index` builds the Bowtie index of `GENOME`.
+  - `build-genome-index` builds the Bowtie index of `GENOME` (a single `bowtie-build` process).
   - `build-hairpins` builds the miRNA annotation files from `GENOME` and `GFF_FILE`; it also accepts `EXTENDED_N`, `CHRM_PREFIX_TO_REMOVE` and `CPUS`.
+  - `GENOME` (and, for `build-hairpins`, `GFF_FILE`) must be set, in vars.py or on the command line: the run defaults (`hg38.fa`, `hsa.gff3`) are not used.
   - On the command line only the command's own parameters are accepted (`mirandmore build-hairpins -h` lists them). In vars.py any run parameter is accepted and only the command's own are used.
-  - `OUT` is relative to the current directory and may contain only letters, digits and `. _ / + -`. It must be a separate folder: not the project folder, and not the folder of `GENOME` or `GFF_FILE`.
+  - `OUT` is relative to the current directory. Its full path (after adding the current directory) may contain only letters, digits and `. _ / + -`. It must be a separate folder: not the project folder, not the folder of `GENOME` or `GFF_FILE`, and not inside the `mirandmore_dbs/`, `samples/` or `results/` folder of a project (this one or another), which `mirandmore -c` deletes.
+  - `OUT` must be a new or empty folder, or one made by the same command: a folder with other files (e.g. a downloaded index) is refused and left untouched.
+  - Only one build at a time can run in an `OUT` (the build locks the file `.mirandmore_build.lock` in it); a second one stops with an error. The build commands do not take `-c`: delete the folder instead.
 
 At the end each command prints the line to put in the vars.py of your projects:
 
     BOWTIE_GENOME_INDEX = '/refs/hg38_index/hg38'
     HAIRPINS_DIR = '/refs/hg38_hairpins'
 
-Each folder has a manifest, `mirandmore_reference.json`, written when the build is complete. It records the miR&moRe2 version, the inputs (size and SHA-256 checksum: moving or copying the genome does not matter, editing it does), the parameters and the versions of the tools used. Running a build command again on the same folder prints "is up to date" and builds nothing. With different inputs or parameters it stops with an error and changes nothing: choose another `OUT` or delete the folder. An interrupted build resumes when you run the command again.
+Each folder has a manifest, `mirandmore_reference.json`, written when the build is complete. It records the miR&moRe2 version, the inputs (size and SHA-256 checksum: moving or copying the genome does not matter, editing it does), the parameters and the versions of the tools used. Running a build command again on the same folder prints "is up to date" and builds nothing; if files of the folder are missing, it rebuilds them. With different inputs, parameters or (for `build-hairpins`) bedtools or RNAfold versions it stops with an error and changes nothing: choose another `OUT` or delete the folder. While a build runs, the folder holds `mirandmore_reference.building.json` (what the manifest will record): an interrupted build resumes when you run the command again with the same inputs, parameters and tool versions, and is refused otherwise. A folder whose manifest was deleted, without that file, is refused: delete it and build again.
 
 What a run checks:
 
   - `HAIRPINS_DIR` is refused, with an error naming both values, if the folder was built from a `GENOME` or `GFF_FILE` with different content, or with a different `EXTENDED_N`, `CHRM_PREFIX_TO_REMOVE`, bedtools version or RNAfold (ViennaRNA) version than the run's, if it is another kind of folder or format, or if it has no manifest (e.g. a failed build). A different miR&moRe2 version only prints a note.
-  - `BOWTIE_GENOME_INDEX` keeps its meaning (the path and name of the index, as printed by `build-genome-index`). If the index folder has a genome index manifest for that index, the run checks that the genome has the same checksum; any other index (e.g. downloaded from the Bowtie website) is used without checks, as before.
+  - `BOWTIE_GENOME_INDEX` keeps its meaning (the path and name of the index, as printed by `build-genome-index`). If the index folder has a genome index manifest for that index, the run checks that the genome has the same checksum; any other index (e.g. downloaded from the Bowtie website) is used without checks, as before. If the manifest of the index folder is unreadable, the run prints a warning and uses the index without checks.
   - `HAIRPINS_DIR` cannot be used with `PREDICT_NOVEL_PREMIRS = True`: the annotation then includes the novel precursors of the project and cannot be reused. The genome index can still be reused.
   - `mirandmore -c` never deletes files of these folders and skips the checks, so that a project can be cleaned after a tool update. A reference folder inside the project's `mirandmore_dbs/`, `samples/` or `results/` is refused, because `-c` deletes those.
 

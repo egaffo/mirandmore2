@@ -20,7 +20,11 @@
 - `HAIRPINS_DIR` cannot be used with `PREDICT_NOVEL_PREMIRS = True`.
 - `mirandmore -c` never deletes the files of a reference folder; a reference
   folder inside the project's `mirandmore_dbs/`, `samples/` or `results/` is
-  refused.
+  refused, and the build commands refuse an `OUT` there (in any project).
+- The build commands refuse a non-empty `OUT` that they did not make (e.g. a
+  downloaded index), resume an interrupted build only with the same inputs,
+  parameters and tool versions, rebuild the missing files of a folder, and
+  allow one build at a time in an `OUT`.
 
 ## v0.3.0 (2026-12-09)
 

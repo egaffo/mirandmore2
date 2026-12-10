@@ -302,6 +302,11 @@ case_reference_build() {
     out=$(cd "$P/refs" && "$mnm" build-hairpins -h 2>&1) || { echo "build-hairpins -h failed:"; echo "$out" | tail -n 5; return 1; }
     grep -qF 'GENOME: genome in fasta (required: set in vars.py or on the command line)' <<< "$out" &&
     ! grep -qE 'hg38.fa|hsa.gff3' <<< "$out" || { echo "build-hairpins -h shows the run defaults:"; echo "$out"; return 1; }
+    ## the subcommand after an option
+    out=$(cd "$P" && "$mnm" -Q build-hairpins OUT=refs/x 2>&1) && { echo "mirandmore -Q build-hairpins ran"; return 1; }
+    grep -qxF 'ERROR: put the subcommand first: mirandmore build-hairpins [options]' <<< "$out" ||
+        { echo "subcommand after an option not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ ! -e "$P/refs/x" ] || { echo "the refused build left refs/x"; return 1; }
     ## OUT inside a folder that mirandmore -c deletes, in this project or
     ## in another one
     out=$(cd "$P" && "$mnm" build-hairpins OUT=mirandmore_dbs/hp 2>&1) &&

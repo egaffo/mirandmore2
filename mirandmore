@@ -68,7 +68,20 @@ is_help() {  ## is -h or --help among the arguments?
 ## reference.py: SCons puts the SConstruct directory first in sys.path, and
 ## "import reference" must load lib/reference.py.)
 
-if [[ "${args[0]:-}" == build-genome-index || "${args[0]:-}" == build-hairpins ]]; then
+is_subcommand() { [[ "$1" == build-genome-index || "$1" == build-hairpins ]]; }
+
+## a subcommand after an option (mirandmore -j 4 build-hairpins) would
+## otherwise reach the pipeline run as a SCons target
+if ! is_subcommand "${args[0]:-}"; then
+    for arg in "${args[@]:1}"; do
+        if is_subcommand "$arg"; then
+            echo "ERROR: put the subcommand first: mirandmore $arg [options]" >&2
+            exit 1
+        fi
+    done
+fi
+
+if is_subcommand "${args[0]:-}"; then
     export MNM_COMMAND=${args[0]}
     export MNM_CALLER_DIR=$PWD
     args=("${args[@]:1}")
