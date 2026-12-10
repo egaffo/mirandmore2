@@ -249,10 +249,11 @@ def cleaned_folder(path, project_dir, cleaned_dirs):
 
 def genome_index_files(index):
     """The files of a genome index folder (built by bowtie_index.py, see
-    build_reference.py): the index `index` and the bowtie-build logs (not
-    the symlink to the genome FASTA, which dangles if the genome is moved)."""
-    return [index + s for s in ('.1.ebwt', '.2.ebwt', '.rev.1.ebwt', '.rev.2.ebwt')] + \
-           ['bwt.log', 'bwt.err']
+    build_reference.py) that a build rebuilds if missing: the index
+    `index`. Not the bowtie-build logs (a missing log must not cost hours
+    of indexing) nor the symlink to the genome FASTA (it dangles if the
+    genome is moved)."""
+    return [index + s for s in ('.1.ebwt', '.2.ebwt', '.rev.1.ebwt', '.rev.2.ebwt')]
 
 
 def missing_files(folder, files):
@@ -281,15 +282,22 @@ _LOCKS = []
 
 def lock_folder(folder):
     """Take an exclusive flock on folder/LOCK_NAME, held until the process
-    ends. True if taken, False if another process holds it, None if the
-    file system does not support locks."""
-    lock_file = open(os.path.join(folder, LOCK_NAME), 'a')
+    ends. Returns 'locked' if taken, 'busy' if another process holds it,
+    'unwritable' if the lock file cannot be created or opened (a folder
+    the user cannot write), 'unsupported' if the file system does not
+    support locks."""
+    try:
+        lock_file = open(os.path.join(folder, LOCK_NAME), 'a')
+    except OSError as e:
+        if e.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+            return 'unwritable'
+        raise
     try:
         fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as e:
         lock_file.close()
         if e.errno in (errno.EAGAIN, errno.EACCES):
-            return False
-        return None
+            return 'busy'
+        return 'unsupported'
     _LOCKS.append(lock_file)
-    return True
+    return 'locked'

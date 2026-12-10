@@ -366,9 +366,38 @@ case_reference_build() {
     out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/dry -c 2>&1) && { echo "build-genome-index took -c"; return 1; }
     grep -qF 'does not take -c' <<< "$out" || { echo "-c not refused:"; echo "$out" | tail -n 5; return 1; }
     [ "$(cd "$P/refs/dry" && ls -A && folder_sums .)" == "$before" ] || { echo "-c changed refs/dry"; return 1; }
+    ## -i (ignore errors) is refused; SCons options that move the build
+    ## are refused by the launcher
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/dry -i 2>&1) && { echo "build-genome-index took -i"; return 1; }
+    grep -qF 'does not take -i' <<< "$out" || { echo "-i not refused:"; echo "$out" | tail -n 5; return 1; }
+    local opt
+    for opt in "-C /tmp" "--directory=/tmp" "-f x.py" "--sconstruct=x.py" "-u" "-D" "-Y /tmp"; do
+        out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp $opt 2>&1) && { echo "build-hairpins took $opt"; return 1; }
+        grep -qxF "ERROR: option ${opt%%[ =]*} is not allowed with mirandmore build-hairpins" <<< "$out" ||
+            { echo "$opt not refused:"; echo "$out" | tail -n 5; return 1; }
+    done
+    ## a missing log file of the genome index does not trigger a rebuild
+    mv "$P/refs/g/bwt.log" "$P/bwt.log.copy"
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/g 2>&1) && grep -q 'is up to date' <<< "$out" ||
+        { echo "build-genome-index without bwt.log not up to date:"; echo "$out" | tail -n 5; return 1; }
+    mv "$P/bwt.log.copy" "$P/refs/g/bwt.log"
     ## missing files are rebuilt (not "up to date"); a run then accepts
-    ## the folder
+    ## the folder. -q (question), like -n, changes nothing.
     rm "$P/$blob" "$P/refs/g/genome.rev.2.ebwt"
+    ## (except the SCons state, .sconsign.dblite, that -q updates)
+    before=$(cd "$P/refs/hp" && ls -A && folder_sums . | grep -v '\.sconsign\.dblite$')
+    (cd "$P" && "$mnm" build-hairpins OUT=refs/hp -q > /dev/null 2>&1)
+    [ "$(cd "$P/refs/hp" && ls -A && folder_sums . | grep -v '\.sconsign\.dblite$')" == "$before" ] ||
+        { echo "-q changed refs/hp"; return 1; }
+    ## the index of a genome now named differently is not rebuilt under
+    ## the new name
+    mkdir "$P/renamed"; cp "$P/genome.fa" "$P/renamed/g2.fa"
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/g GENOME=renamed/g2.fa 2>&1) &&
+        { echo "build-genome-index repaired the index of a renamed genome"; return 1; }
+    grep -qF "ERROR: OUT's index is genome, built from a genome now named differently" <<< "$out" ||
+        { echo "renamed genome not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ ! -e "$P/refs/g/g2.1.ebwt" ] && [ -s "$P/refs/g/mirandmore_reference.json" ] ||
+        { echo "the refused repair changed refs/g"; return 1; }
     out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) ||
         { echo "build-hairpins with a missing file failed:"; echo "$out" | tail -n 20; return 1; }
     grep -qF 'OUT is missing file(s), rebuilding them' <<< "$out" ||
@@ -384,11 +413,29 @@ case_reference_build() {
     echo "HAIRPINS_DIR = 'refs/hp'" >> "$P/vars.py"
     run_pipeline "$P" -n || { echo "dry run with the repaired folder failed, see $P/run.log"; return 1; }
     mv "$P/vars.base" "$P/vars.py"
-    ## one build at a time per folder (here the lock held by flock)
+    ## one build at a time per folder (here the lock held by flock): a
+    ## build that would write is refused; a complete folder is up to date
+    rm "$P/$blob"
     out=$(cd "$P" && flock refs/hp/.mirandmore_build.lock "$mnm" build-hairpins OUT=refs/hp 2>&1) &&
         { echo "build-hairpins ran while the folder was locked"; return 1; }
     grep -qxF "ERROR: another mirandmore build is running in $P/refs/hp" <<< "$out" ||
         { echo "locked folder not refused:"; echo "$out" | tail -n 5; return 1; }
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) && [ -s "$P/$blob" ] ||
+        { echo "build-hairpins did not rebuild $blob:"; echo "$out" | tail -n 20; return 1; }
+    out=$(cd "$P" && flock refs/hp/.mirandmore_build.lock "$mnm" build-hairpins OUT=refs/hp 2>&1) &&
+    grep -q 'is up to date' <<< "$out" || { echo "locked complete folder not up to date:"; echo "$out" | tail -n 5; return 1; }
+    ## a folder the user cannot write: up to date if complete, an error if
+    ## a file must be rebuilt
+    local status status2 out2
+    rm "$P/refs/dry/genome.2.ebwt"
+    chmod -R a-w "$P/refs/hp" "$P/refs/dry"
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1); status=$?
+    out2=$(cd "$P" && "$mnm" build-genome-index OUT=refs/dry 2>&1); status2=$?
+    chmod -R u+w "$P/refs/hp" "$P/refs/dry"
+    [ $status == 0 ] && grep -q 'is up to date' <<< "$out" ||
+        { echo "read-only complete folder not up to date (exit $status):"; echo "$out" | tail -n 5; return 1; }
+    echo "$out2" | grep -qxF "ERROR: OUT is not writable: $P/refs/dry" && [ $status2 == 1 ] ||
+        { echo "read-only folder with a missing file not refused (exit $status2):"; echo "$out2" | tail -n 5; return 1; }
     echo "built and checked reference folders"
 }
 

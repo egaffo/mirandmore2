@@ -562,8 +562,8 @@ def test_stamp_and_folder_files():
         m2 = make_manifest('genome_index', {'GENOME': g}, {}, {}, '0.4.0', index='g',
                            checksums={'GENOME': sha256_file(g)})
         assert m1 == m2
-        assert genome_index_files('g') == \
-            ['g.1.ebwt', 'g.2.ebwt', 'g.rev.1.ebwt', 'g.rev.2.ebwt', 'bwt.log', 'bwt.err']
+        # (not the bowtie-build logs: a missing log must not rebuild the index)
+        assert genome_index_files('g') == ['g.1.ebwt', 'g.2.ebwt', 'g.rev.1.ebwt', 'g.rev.2.ebwt']
         assert missing_files(d, ['g.fa', 'g.1.ebwt', STAMP_NAME]) == ['g.1.ebwt']
 
 
@@ -575,17 +575,26 @@ def test_lock_folder():
         def other():
             return subprocess.run([sys.executable, '-c', code], stdout = subprocess.PIPE,
                                   universal_newlines = True).stdout.strip()
-        assert other() == 'True'   # released when the process ends
+        assert other() == 'locked'   # released when the process ends
         import reference
-        assert reference.lock_folder(d) is True
+        assert reference.lock_folder(d) == 'locked'
         try:
             assert os.path.isfile(os.path.join(d, LOCK_NAME))
-            assert other() == 'False'
+            assert other() == 'busy'
         finally:
             for f in reference._LOCKS:
                 f.close()
             del reference._LOCKS[:]
-        assert other() == 'True'
+        assert other() == 'locked'
+    # a folder the user cannot write (as root, every folder is writable)
+    with tempfile.TemporaryDirectory() as d:
+        os.chmod(d, 0o555)
+        try:
+            if not os.access(d, os.W_OK):
+                assert reference.lock_folder(d) == 'unwritable'
+                assert not os.path.exists(os.path.join(d, LOCK_NAME))
+        finally:
+            os.chmod(d, 0o755)
 
 
 TESTS = [f for name, f in list(globals().items()) if name.startswith('test_') and callable(f)]

@@ -101,10 +101,16 @@ if GetOption('help'):
     Exit(0)
 
 ## -c would delete the files of the folder, or leave empty directories in
-## a new one (then refused as not made by mirandmore)
+## a new one (then refused as not made by mirandmore); -i would write the
+## manifest over files whose build failed
 if GetOption('clean'):
     print('ERROR: mirandmore ' + command + ' does not take -c: delete OUT to build it again')
     Exit(1)
+if GetOption('ignore_errors'):
+    print('ERROR: mirandmore ' + command + ' does not take -i (--ignore-errors)')
+    Exit(1)
+## -n and -q write nothing in OUT (no lock, no stamp)
+dry_run = GetOption('no_exec') or GetOption('question')
 
 ## Run the commands with bash and 'set -o pipefail', as main.py does
 parameters.setup_pipefail(env)
@@ -183,18 +189,6 @@ def refuse_foreign(existing, stamp):
               out_dir + '. Choose an empty or new folder.')
         Exit(1)
 
-## (checked before the lock too, so that nothing is written in such a folder)
-refuse_foreign(*read_state())
-locked = reference.lock_folder('.')
-if locked is False:
-    print('ERROR: another mirandmore build is running in ' + out_dir)
-    Exit(1)
-if locked is None:
-    print('warning: cannot lock ' + os.path.join(out_dir, reference.LOCK_NAME) +\
-          ': make sure that no other mirandmore build runs in OUT')
-existing, stamp = read_state()
-refuse_foreign(existing, stamp)
-
 ## the sha256 of the inputs (computed once)
 _checksums = {}
 def checksums():
@@ -206,39 +200,81 @@ def differences(manifest):
     return reference.compare(manifest, spec['kind'], checksums(), run_parameters,
                              reference.tool_versions(spec['compared_tools']))
 
-## a folder with a manifest is not built again: up to date, or refused;
-## its missing files (if any) are rebuilt
-if existing is not None:
-    found = differences(existing)
-    if found:
-        print('ERROR: OUT was built from other inputs:')
-        for message in found:
-            print('  ' + message)
-        print('Choose another OUT, or delete ' + out_dir + ' to build it again.')
+def check_state(final):
+    '''Stop if OUT is up to date or refused; otherwise return its manifest
+    (None if it has none). `final`: print the notes (the last check).'''
+    existing, stamp = read_state()
+    refuse_foreign(existing, stamp)
+    ## a folder with a manifest is not built again: up to date, or
+    ## refused; its missing files (if any) are rebuilt
+    if existing is not None:
+        found = differences(existing)
+        if found:
+            print('ERROR: OUT was built from other inputs:')
+            for message in found:
+                print('  ' + message)
+            print('Choose another OUT, or delete ' + out_dir + ' to build it again.')
+            Exit(1)
+        if spec['kind'] == 'genome_index':
+            expected = reference.genome_index_files(existing.get('index', ''))
+        else:
+            expected = reference.HAIRPIN_FOLDER_FILES
+        missing = reference.missing_files('.', expected)
+        note = reference.version_note(existing, VERSION)
+        if not missing:
+            if note:
+                print(note)
+            print('OUT is up to date. Set in vars.py:')
+            print(vars_line(existing.get('index', '')))
+            Exit(0)
+        ## the same genome under another name: the build would make an
+        ## index of the new name next to the old one
+        if spec['kind'] == 'genome_index' and existing.get('index') != genome_index_name:
+            recorded = existing.get('inputs', {}).get('GENOME', {}).get('path', '')
+            print("ERROR: OUT's index is " + str(existing.get('index')) + ', built from a genome '\
+                  'now named differently; run with GENOME set to a file named ' +\
+                  os.path.basename(str(recorded)) + ', or delete the folder')
+            Exit(1)
+        if final:
+            if note:
+                print(note)
+            print('OUT is missing file(s), rebuilding them: ' + ', '.join(missing))
+    ## an unfinished build resumes only with the same inputs, parameters and
+    ## tools (files of an older bedtools must not get a manifest of the new one)
+    elif stamp is not None:
+        found = differences(stamp)
+        if found:
+            print('ERROR: OUT holds an unfinished build from other inputs:')
+            for message in found:
+                print('  ' + message)
+            print('Delete it or choose another OUT.')
+            Exit(1)
+    return existing
+
+def refuse_unwritable():
+    print('ERROR: OUT is not writable: ' + out_dir)
+    Exit(1)
+
+## the index name bowtie_index.py gives (${SOURCE.filebase})
+genome_index_name = os.path.splitext(os.path.basename(env['GENOME']))[0]
+
+## Checked first without writing anything (an up-to-date folder may be
+## read-only, e.g. shared); then, if the build will write, again under the
+## lock, held until the process ends: one build at a time
+existing = check_state(final = dry_run)
+if not dry_run:
+    if not os.access('.', os.W_OK):
+        refuse_unwritable()
+    locked = reference.lock_folder('.')
+    if locked == 'busy':
+        print('ERROR: another mirandmore build is running in ' + out_dir)
         Exit(1)
-    note = reference.version_note(existing, VERSION)
-    if note:
-        print(note)
-    if spec['kind'] == 'genome_index':
-        expected = reference.genome_index_files(existing.get('index', ''))
-    else:
-        expected = reference.HAIRPIN_FOLDER_FILES
-    missing = reference.missing_files('.', expected)
-    if not missing:
-        print('OUT is up to date. Set in vars.py:')
-        print(vars_line(existing.get('index', '')))
-        Exit(0)
-    print('OUT is missing file(s), rebuilding them: ' + ', '.join(missing))
-## an unfinished build resumes only with the same inputs, parameters and
-## tools (files of an older bedtools must not get a manifest of the new one)
-elif stamp is not None:
-    found = differences(stamp)
-    if found:
-        print('ERROR: OUT holds an unfinished build from other inputs:')
-        for message in found:
-            print('  ' + message)
-        print('Delete it or choose another OUT.')
-        Exit(1)
+    if locked == 'unwritable':
+        refuse_unwritable()
+    if locked == 'unsupported':
+        print('warning: cannot lock ' + os.path.join(out_dir, reference.LOCK_NAME) +\
+              ': make sure that no other mirandmore build runs in OUT')
+    existing = check_state(final = True)
 
 ## 2. Build, as a run does
 if spec['kind'] == 'genome_index':
@@ -272,9 +308,9 @@ else:
                      File(ext_fasta_link)])
     index = None
 
-## 3. The stamp of the build, before anything is built (not with -n); with
-## a manifest (missing files), the stamp replaces it until the build ends
-if not GetOption('no_exec'):
+## 3. The stamp of the build, before anything is built (not with -n or -q);
+## with a manifest (missing files), the stamp replaces it until the build ends
+if not dry_run:
     reference.write_manifest('.', reference.make_manifest(
                                       spec['kind'], inputs, run_parameters,
                                       reference.tool_versions(spec['recorded_tools']),

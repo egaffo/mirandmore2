@@ -24,7 +24,8 @@
 - The build commands refuse a non-empty `OUT` that they did not make (e.g. a
   downloaded index), resume an interrupted build only with the same inputs,
   parameters and tool versions, rebuild the missing files of a folder, and
-  allow one build at a time in an `OUT`.
+  allow one build at a time in an `OUT`. A complete folder is up to date
+  also when it is read-only.
 
 ## v0.3.0 (2026-12-09)
 

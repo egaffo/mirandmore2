@@ -85,6 +85,16 @@ if is_subcommand "${args[0]:-}"; then
     export MNM_COMMAND=${args[0]}
     export MNM_CALLER_DIR=$PWD
     args=("${args[@]:1}")
+    ## the SCons options that would run another SConstruct or in another
+    ## directory than OUT
+    for arg in "${args[@]}"; do
+        case "$arg" in
+            -C*|-f*|-u|-U|-D|-Y*|--directory*|--file*|--makefile*|--sconstruct*|\
+            --up|--search-up|--repository*|--srcdir*)
+                echo "ERROR: option ${arg%%=*} is not allowed with mirandmore $MNM_COMMAND" >&2
+                exit 1 ;;
+        esac
+    done
     reference_sconstruct=$MIRANDMORE_HOME/src/sconstructs/build_reference.py
     if is_help "${args[@]}"; then
         exec scons -f "$reference_sconstruct" "${args[@]}"
