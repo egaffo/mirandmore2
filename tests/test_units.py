@@ -11,7 +11,7 @@ The precursor tests use a 140-nt (extended) precursor folded as:
 flank 1-30, 5p arm 31-52 paired with the 3p arm 88-109, loop 53-87,
 flank 110-140. Read packs are given as (start, end, read count).
 """
-import os, re, sys, pickle, subprocess, tempfile, unittest
+import os, re, sys, pickle, subprocess, tempfile, unittest, hashlib
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 MIRANDMORE_HOME = os.path.dirname(TESTS_DIR)
@@ -22,6 +22,8 @@ sys.path.insert(0, LIB)
 import rna
 from rna import PreAnnotation, PreExactResultSet
 from RNAMachine import rna_generator
+from reference import (make_manifest, write_manifest, read_manifest, compare,
+                       parse_tool_version, version_note, sha256_file)
 
 PRE_LEN = 140
 STRUCTURE = '.' * 30 + '(' * 22 + '.' * 35 + ')' * 22 + '.' * 31
@@ -318,6 +320,58 @@ def test_conda_recipe_in_sync():
     version = open(os.path.join(MIRANDMORE_HOME, 'VERSION')).read().strip()
     assert '{%% set version = "%s" %%}' % version in recipe, \
         'the recipe version is not the one in VERSION (%s)' % version
+
+
+def _manifest_fixture(tmp):
+    g = os.path.join(tmp, 'g.fa')
+    a = os.path.join(tmp, 'a.gff')
+    open(g, 'w').write('>c\nACGT\n')
+    open(a, 'w').write('x\n')
+    params = {'EXTENDED_N': '30', 'CHRM_PREFIX_TO_REMOVE': ''}
+    tools = {'bedtools': '2.31.1', 'RNAfold': '2.6.4'}
+    m = make_manifest('hairpins', {'GENOME': g, 'GFF_FILE': a}, params, tools, '0.4.0')
+    return g, a, params, tools, m
+
+
+def test_manifest_round_trip_and_match():
+    with tempfile.TemporaryDirectory() as d:
+        g, a, params, tools, m = _manifest_fixture(d)
+        write_manifest(d, m)
+        assert read_manifest(d) == m
+        assert read_manifest(os.path.join(d, 'nowhere')) is None
+        assert m['format'] == 1 and m['kind'] == 'hairpins'
+        assert m['inputs']['GENOME']['sha256'] == hashlib.sha256(b'>c\nACGT\n').hexdigest()
+        assert m['inputs']['GENOME']['size'] == 8
+        assert compare(m, 'hairpins', {'GENOME': sha256_file(g), 'GFF_FILE': sha256_file(a)},
+                       params, tools) == []
+
+
+def test_manifest_differences():
+    with tempfile.TemporaryDirectory() as d:
+        g, a, params, tools, m = _manifest_fixture(d)
+        sums = {'GENOME': sha256_file(g), 'GFF_FILE': hashlib.sha256(b'other').hexdigest()}
+        msgs = compare(m, 'hairpins', sums, dict(params, EXTENDED_N='25'),
+                       dict(tools, RNAfold='2.7.0'))
+        assert "EXTENDED_N: folder '30', run '25'" in msgs
+        assert any(x.startswith('GFF_FILE: folder built from ') for x in msgs)
+        assert "RNAfold: folder '2.6.4', run '2.7.0'" in msgs
+        assert len(msgs) == 3
+        assert compare(None, 'hairpins', {}, {}, {})[0].startswith('no mirandmore_reference.json')
+        assert compare(dict(m, kind='genome_index'), 'hairpins', sums, params, tools) == \
+            ['kind: folder genome_index, expected hairpins']
+        assert compare(dict(m, format=2), 'hairpins', sums, params, tools) == \
+            ['format: folder 2, this miR&moRe2 1']
+
+
+def test_parse_tool_version():
+    with tempfile.TemporaryDirectory() as d:
+        m = _manifest_fixture(d)[4]
+    assert parse_tool_version('bedtools v2.31.1') == '2.31.1'
+    assert parse_tool_version('RNAfold 2.6.4') == '2.6.4'
+    assert parse_tool_version('/opt/bin/bowtie-align-s version 1.3.1') == '1.3.1'
+    assert parse_tool_version('no version') == ''
+    assert version_note(m, '0.4.0') is None
+    assert version_note(m, '0.5.0') == 'note: folder built with miR&moRe2 0.4.0, this is 0.5.0'
 
 
 TESTS = [f for name, f in list(globals().items()) if name.startswith('test_') and callable(f)]
