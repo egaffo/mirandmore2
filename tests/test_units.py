@@ -24,6 +24,7 @@ from rna import PreAnnotation, PreExactResultSet
 from RNAMachine import rna_generator
 from reference import (make_manifest, write_manifest, read_manifest, compare,
                        parse_tool_version, version_note, sha256_file)
+import parameters
 
 PRE_LEN = 140
 STRUCTURE = '.' * 30 + '(' * 22 + '.' * 35 + ')' * 22 + '.' * 31
@@ -405,6 +406,22 @@ def test_version_note():
         m = _manifest_fixture(d)[4]
     assert version_note(m, '0.4.0') is None
     assert version_note(m, '0.5.0') == 'note: folder built with miR&moRe2 0.4.0, this is 0.5.0'
+
+
+def test_run_parameters():
+    from SCons.Variables import Variables
+    v = Variables(None)
+    parameters.add_run_parameters(v)
+    keys = list(v.keys())
+    assert 'HAIRPINS_DIR' in keys and 'BOWTIE_GENOME_INDEX' in keys
+    assert keys.index('HAIRPINS_DIR') == keys.index('BOWTIE_GENOME_INDEX') + 1
+    assert len(keys) == 38   # the 37 of main.py before, plus HAIRPINS_DIR
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, 'vars.py')
+        with open(path, 'w') as f:
+            f.write("GENOME = 'g.fa'\nNO_ADAPTER = True\nx = 1\n")
+        assert parameters.unknown_vars_py_names(path, v.keys()) == ['NO_ADAPTER']
+        assert parameters.unknown_vars_py_names(os.path.join(d, 'none.py'), keys) == []
 
 
 TESTS = [f for name, f in list(globals().items()) if name.startswith('test_') and callable(f)]

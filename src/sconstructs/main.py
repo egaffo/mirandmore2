@@ -9,92 +9,18 @@ def get_matching_nodes(nodelist, rexpression):
     return files
 
 
+import parameters
+
 vars = Variables('vars.py')
-vars.Add('META', 
-        ''''The metadata table file where you specify the project samples, conditions, etc..''', 
-        'meta.csv')
-vars.Add('CPUS','The number of cores to be used by multithreaded tools','1')
-vars.Add('ADAPTER','Read adapter to trim. Either "classic", "truseq", "bmr", "vigneault", or '\
-	'the adapter sequence itself. Only reads bearing the adapter will be kept to search '\
-	'the small RNAs.', 'truseq')
-vars.Add('QUALITY_ENCODING','Quality encoding of the reads.','phred')
+parameters.add_run_parameters(vars)
 
-## serialize alignemts parameters and multiple mapping
-vars.Add('MULTIPLE_GENOMIC_HITS_THRESHOLD','multiple genomic hits threshold', 5)
-vars.Add('MIN_COUNT','minimum number of unique reads', 10)
-vars.Add('ALLOWED_OVERHANG','allowed overhang', 3)
-vars.Add('ALLOWED_OVERHANG_MORNA','allowed overhang morna', 3)
-vars.Add('EXACT','EXACT CONSTANT', 0)
-vars.Add('SHORTER_OR_LONGER','SHORTER_OR_LONGER CONSTANT', 1)
-vars.Add('MIS_1','MISMATCH_1 CONSTANT', 2)
-vars.Add('MIS_2','MISMATCH 2 CONSTANT', 3)
-vars.Add('FIVE_PRIME','five prime CONSTANT', 5)
-vars.Add('THREE_PRIME','three prime CONSTANT', 6)
-vars.Add('MIN_MORNA_LEN','min morna len', 18)
-vars.Add('EXTENDED_N', 'Number of positions for extended hairpins', '30') 
-
-## mir discretization and assignment
-vars.Add('NEW_RNA_OBJECT_THRESHOLD', 'new rna object threshold',4)
-vars.Add('SISTER_OVERHANG_LEN','sister overhang len',3)
-vars.Add('SISTER_MATCHES_THRESHOLD','sister matches threshold',14)
-vars.Add('SPECIES','Species analyzed','hsa')
-
-## filter_trimmed.py parameters
-vars.Add('MAX_LEN_FILTER','max len filter',30)
-vars.Add('MIN_LEN_FILTER','Minimum read length (after adapter trimming, if any). '\
-         'Shorter and empty reads are discarded', 15)
-vars.Add('MEAN_QUAL_FILTER','mean qual filter',30)
-
-## genome sequence in fasta format
-vars.Add('GENOME', 'genome in fasta', 'hg38.fa')
-vars.Add('PRECURSORS_FASTA', 'The miRNA precursor sequences in FASTA', 'hairpins.fa.gz')
-vars.Add('GFF_FILE', 'The miRNA annotation file in GFF3', 'hsa.gff3')
-vars.Add('CHRM_PREFIX_TO_REMOVE', "Pattern string to remove from annotation chromosomes."\
-         "Needed if annotation and genome chromosome names differ (e.g. set 'chr' with "\
-         "Ensembl genomes). Leave '' if no changes needed.", "''")
-
-## miRDeep2 parameters
-vars.Add('MRD_SCORE_THRESHOLD', 'score threshold for miRDeep2 precursors', '50')
-
-## pre-computed Bowtie genome index
-vars.Add('BOWTIE_GENOME_INDEX', 'The path and name of an already computed Bowtie genome index. '\
-	 'Setting this parameter will skip the (long) generation of the index', '')
-
-## workflow logic
-vars.Add(BoolVariable('PREDICT_NOVEL_PREMIRS', 'Wether to enable novel precursor prediction', False))
-
-vars.Add('GENE_ANNOTATION', 'Gene annotation GTF file to characterize '\
-         'non-miRNA reads. Leave empty to only map length discarded reads', '')
-vars.Add('NM_BOWTIE_PARAMS', 'Parameters to be passed to Bowtie to align non-miRNA reads.', 
-         '-n 0 -l 26 -e 70 --best --strata -k 5 -m 5 --mm')
-
-vars.Add(BoolVariable('NOADAPTER', 'Set True if adapters were already trimmed in input reads. '\
-	     'This will skip adapter trimming step.', False))
-
-vars.Add('TRIMMER', 'The tool to use for trimming read adapter. '\
-                    'Chose between cutadapt and fastxtoolkit', 
-         'cutadapt')
-
-vars.Add('CUTADAPT_EXTRA_PARAMS', '', '')
-vars.Add(BoolVariable('NON_MIRNAS',
-         'Enable characterization of reads not aligned to miRNA precursors', 
-         False))
-vars.Add('MORFILTER', 'Whether to account (permissive) or not (conservative) '\
-                      'isomiR equivalent sequences in moR read counts', 
-                      'conservative')
-
-
-## SCons silently ignores the variables of vars.py that are not declared above,
+## SCons silently ignores the variables of vars.py that are not declared,
 ## e.g. misspelled parameter names: stop with an error instead
-if os.path.exists('vars.py'):
-    user_vars = {}
-    with open('vars.py') as vars_file:
-        exec(vars_file.read(), {}, user_vars)
-    unknown_vars = sorted(k for k in user_vars if k.isupper() and k not in vars.keys())
-    if unknown_vars:
-        print('ERROR: unknown parameter(s) in vars.py: ' + ', '.join(unknown_vars) +\
-              '. Check the parameter names in the README.')
-        Exit(1)
+unknown_vars = parameters.unknown_vars_py_names('vars.py', vars.keys())
+if unknown_vars:
+    print('ERROR: unknown parameter(s) in vars.py: ' + ', '.join(unknown_vars) +\
+          '. Check the parameter names in the README.')
+    Exit(1)
 
 env = Environment(ENV = os.environ,
                   variables = vars)
