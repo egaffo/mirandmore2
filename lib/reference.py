@@ -5,6 +5,8 @@ that records the inputs (path, size, sha256), parameters and tool versions
 it was built with; compare() tells whether a run may reuse it.
 """
 import datetime
+import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -13,6 +15,11 @@ import subprocess
 import tempfile
 
 MANIFEST_NAME = 'mirandmore_reference.json'
+## written when a build starts (same content as the manifest), removed when
+## the manifest is written: an unfinished build of these inputs
+STAMP_NAME = 'mirandmore_reference.building.json'
+## locked (flock) by a build for its whole duration: one build per folder
+LOCK_NAME = '.mirandmore_build.lock'
 FORMAT = 1
 
 _VERSION_COMMANDS = {
@@ -49,7 +56,9 @@ def tool_versions(tools):
     return versions
 
 
-def make_manifest(kind, inputs, parameters, tools, version, index=None):
+def make_manifest(kind, inputs, parameters, tools, version, index=None, checksums=None):
+    """`checksums`: the sha256 of the inputs by name, if already computed."""
+    checksums = checksums or {}
     manifest = {
         'format': FORMAT,
         'kind': kind,
@@ -57,7 +66,7 @@ def make_manifest(kind, inputs, parameters, tools, version, index=None):
         'mirandmore_version': version,
         'inputs': {name: {'path': os.path.abspath(path),
                           'size': os.path.getsize(path),
-                          'sha256': sha256_file(path)}
+                          'sha256': checksums.get(name) or sha256_file(path)}
                    for name, path in inputs.items()},
         'parameters': {k: str(v) for k, v in parameters.items()},
         'tools': dict(tools),
@@ -67,8 +76,9 @@ def make_manifest(kind, inputs, parameters, tools, version, index=None):
     return manifest
 
 
-def write_manifest(folder, manifest):
-    fd, tmp = tempfile.mkstemp(dir=folder, prefix=MANIFEST_NAME + '.')
+def write_manifest(folder, manifest, name=MANIFEST_NAME):
+    """Write `manifest` to folder/name atomically (also the STAMP_NAME)."""
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=name + '.')
     try:
         with os.fdopen(fd, 'w') as f:
             json.dump(manifest, f, indent=2, sort_keys=True)
@@ -78,15 +88,15 @@ def write_manifest(folder, manifest):
         umask = os.umask(0)
         os.umask(umask)
         os.chmod(tmp, 0o666 & ~umask)
-        os.replace(tmp, os.path.join(folder, MANIFEST_NAME))
+        os.replace(tmp, os.path.join(folder, name))
     except BaseException:
         if os.path.exists(tmp):
             os.remove(tmp)
         raise
 
 
-def read_manifest(folder):
-    path = os.path.join(folder, MANIFEST_NAME)
+def read_manifest(folder, name=MANIFEST_NAME):
+    path = os.path.join(folder, name)
     if not os.path.exists(path):
         return None
     try:
@@ -235,3 +245,51 @@ def cleaned_folder(path, project_dir, cleaned_dirs):
             break
         folder = parent
     return None
+
+
+def genome_index_files(index):
+    """The files of a genome index folder (built by bowtie_index.py, see
+    build_reference.py): the index `index` and the bowtie-build logs (not
+    the symlink to the genome FASTA, which dangles if the genome is moved)."""
+    return [index + s for s in ('.1.ebwt', '.2.ebwt', '.rev.1.ebwt', '.rev.2.ebwt')] + \
+           ['bwt.log', 'bwt.err']
+
+
+def missing_files(folder, files):
+    return [f for f in files if not os.path.isfile(os.path.join(folder, f))]
+
+
+def project_cleaned_ancestor(path, cleaned_dirs, project_files=('vars.py', 'meta.csv')):
+    """The folder named as one of cleaned_dirs (the folders that mirandmore -c
+    deletes, compared case-insensitively) that is or holds `path`, in a
+    project (its parent holds one of project_files), or None. For a path
+    inside another project than the current one."""
+    names = set(name.lower() for name in cleaned_dirs)
+    folder = os.path.realpath(path)
+    while True:
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        if os.path.basename(folder).lower() in names and \
+           any(os.path.exists(os.path.join(parent, f)) for f in project_files):
+            return folder
+        folder = parent
+
+
+_LOCKS = []
+
+
+def lock_folder(folder):
+    """Take an exclusive flock on folder/LOCK_NAME, held until the process
+    ends. True if taken, False if another process holds it, None if the
+    file system does not support locks."""
+    lock_file = open(os.path.join(folder, LOCK_NAME), 'a')
+    try:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as e:
+        lock_file.close()
+        if e.errno in (errno.EAGAIN, errno.EACCES):
+            return False
+        return None
+    _LOCKS.append(lock_file)
+    return True

@@ -216,7 +216,8 @@ case_unknown_parameter() {
 
 case_reference_build() {
     ## the reference folders, built from inside the project with relative
-    ## paths: build, rerun (no-op), refusals, interrupted build
+    ## paths: build, rerun (no-op), refusals, interrupted build, missing
+    ## files, one build at a time
     synth "$P" || return
     local mnm=$MIRANDMORE_HOME/mirandmore out
     local blob=refs/hp/annotation_files/extended_annotation/hairpin.species.annotations.blob
@@ -235,7 +236,7 @@ case_reference_build() {
     listed=$(launcher_env python -c 'import reference; print("\n".join(reference.HAIRPIN_FOLDER_FILES))' | sort)
     found=$(cd "$P/refs/hp" && find . \( -type f -o -type l \) | sed 's#^\./##' |
             grep -vxF -e mirandmore_reference.json -e .sconsign.dblite \
-                      -e annotation_files/extended_annotation/chrlen.genome \
+                      -e annotation_files/extended_annotation/chrlen.genome -e .mirandmore_build.lock \
                       -e bwt_ext_hairpins_index/hairpin.extended.fa | sort)
     [ "$found" == "$listed" ] ||
         { echo "refs/hp files differ from reference.HAIRPIN_FOLDER_FILES:"; diff <(echo "$listed") <(echo "$found"); return 1; }
@@ -297,11 +298,92 @@ case_reference_build() {
     grep -qF 'ERROR: GENOME is not set (in vars.py or GENOME=...)' <<< "$out" ||
         { echo "unset GENOME not reported:"; echo "$out" | tail -n 5; return 1; }
     [ ! -e "$P/refs/x" ] || { echo "the refused build left refs/x"; return 1; }
-    ## interrupted build (no manifest): resumes and writes the manifest
-    rm "$P/refs/hp/mirandmore_reference.json"
+    ## -h: GENOME and GFF_FILE without the run defaults
+    out=$(cd "$P/refs" && "$mnm" build-hairpins -h 2>&1) || { echo "build-hairpins -h failed:"; echo "$out" | tail -n 5; return 1; }
+    grep -qF 'GENOME: genome in fasta (required: set in vars.py or on the command line)' <<< "$out" &&
+    ! grep -qE 'hg38.fa|hsa.gff3' <<< "$out" || { echo "build-hairpins -h shows the run defaults:"; echo "$out"; return 1; }
+    ## OUT inside a folder that mirandmore -c deletes, in this project or
+    ## in another one
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=mirandmore_dbs/hp 2>&1) &&
+        { echo "build-hairpins took OUT=mirandmore_dbs/hp"; return 1; }
+    grep -qF "ERROR: OUT $P/mirandmore_dbs/hp is inside mirandmore_dbs, which mirandmore -c deletes" <<< "$out" ||
+        { echo "OUT=mirandmore_dbs/hp not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ ! -e "$P/mirandmore_dbs" ] || { echo "the refused build left mirandmore_dbs"; return 1; }
+    synth "$P.other" || return
+    mkdir "$P.other/results"
+    out=$(cd "$P" && "$mnm" build-genome-index OUT="$P.other/results/g" 2>&1) &&
+        { echo "build-genome-index took OUT in the results of another project"; return 1; }
+    grep -qF "ERROR: OUT $P.other/results/g is inside $P.other/results, which mirandmore -c deletes" <<< "$out" ||
+        { echo "OUT in another project's results not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ -z "$(ls -A "$P.other/results")" ] || { echo "the refused build wrote in $P.other/results"; return 1; }
+    ## a folder that was not made by mirandmore (e.g. a downloaded index):
+    ## refused and untouched
+    local before
+    mkdir "$P/refs/dl"; cp "$P/genome.fa" "$P/refs/dl/genome.fa"; echo x > "$P/refs/dl/genome.1.ebwt"
+    before=$(cd "$P/refs/dl" && ls -A && folder_sums .)
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/dl 2>&1) &&
+        { echo "build-genome-index took a folder not made by mirandmore"; return 1; }
+    grep -qxF "ERROR: OUT is not empty and was not made by mirandmore build-genome-index: $P/refs/dl. Choose an empty or new folder." <<< "$out" ||
+        { echo "foreign folder not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ "$(cd "$P/refs/dl" && ls -A && folder_sums .)" == "$before" ] || { echo "the refused build changed refs/dl"; return 1; }
+    ## also a complete folder whose manifest was removed (no build stamp)
+    local manifest=$P/refs/hp/mirandmore_reference.json stamp=$P/refs/hp/mirandmore_reference.building.json
+    mv "$manifest" "$P/manifest.copy"
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) &&
+        { echo "build-hairpins took refs/hp without manifest and stamp"; return 1; }
+    grep -qF 'ERROR: OUT is not empty and was not made by mirandmore build-hairpins' <<< "$out" ||
+        { echo "refs/hp without manifest and stamp not refused:"; echo "$out" | tail -n 5; return 1; }
+    ## an unfinished build of other inputs (its stamp): refused, unchanged
+    sed 's/"EXTENDED_N": "30"/"EXTENDED_N": "25"/' "$P/manifest.copy" > "$stamp"
+    before=$(cd "$P/refs/hp" && folder_sums .)
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) &&
+        { echo "build-hairpins resumed an unfinished build of other inputs"; return 1; }
+    grep -qxF 'ERROR: OUT holds an unfinished build from other inputs:' <<< "$out" &&
+    grep -qF "EXTENDED_N: folder '25', run '30'" <<< "$out" ||
+        { echo "stamp of other inputs not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ "$(cd "$P/refs/hp" && folder_sums .)" == "$before" ] || { echo "the refused build changed refs/hp"; return 1; }
+    ## an interrupted build (its stamp, no manifest): resumes, writes the
+    ## manifest and removes the stamp
+    cp "$P/manifest.copy" "$stamp"
     out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) ||
-        { echo "build-hairpins after removing the manifest failed:"; echo "$out" | tail -n 20; return 1; }
-    [ -s "$P/refs/hp/mirandmore_reference.json" ] || { echo "manifest not recreated"; return 1; }
+        { echo "the interrupted build-hairpins did not resume:"; echo "$out" | tail -n 20; return 1; }
+    [ -s "$manifest" ] && [ ! -e "$stamp" ] || { echo "manifest not recreated or stamp left"; return 1; }
+    ## a dry run on a new folder builds nothing and leaves no stamp; the
+    ## build then runs
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/dry -n 2>&1) ||
+        { echo "dry run of build-genome-index failed:"; echo "$out" | tail -n 20; return 1; }
+    [ ! -e "$P/refs/dry/genome.1.ebwt" ] && [ ! -e "$P/refs/dry/mirandmore_reference.building.json" ] ||
+        { echo "the dry run built files or left a stamp"; return 1; }
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/dry 2>&1) && [ -s "$P/refs/dry/genome.1.ebwt" ] ||
+        { echo "build-genome-index after a dry run failed:"; echo "$out" | tail -n 20; return 1; }
+    ## -c is refused, the folder unchanged
+    before=$(cd "$P/refs/dry" && ls -A && folder_sums .)
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/dry -c 2>&1) && { echo "build-genome-index took -c"; return 1; }
+    grep -qF 'does not take -c' <<< "$out" || { echo "-c not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ "$(cd "$P/refs/dry" && ls -A && folder_sums .)" == "$before" ] || { echo "-c changed refs/dry"; return 1; }
+    ## missing files are rebuilt (not "up to date"); a run then accepts
+    ## the folder
+    rm "$P/$blob" "$P/refs/g/genome.rev.2.ebwt"
+    out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) ||
+        { echo "build-hairpins with a missing file failed:"; echo "$out" | tail -n 20; return 1; }
+    grep -qF 'OUT is missing file(s), rebuilding them' <<< "$out" ||
+        { echo "missing file not reported:"; echo "$out" | tail -n 5; return 1; }
+    [ -s "$P/$blob" ] && [ -s "$manifest" ] && [ ! -e "$stamp" ] ||
+        { echo "missing file not rebuilt, manifest missing or stamp left"; return 1; }
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/g 2>&1) ||
+        { echo "build-genome-index with a missing file failed:"; echo "$out" | tail -n 20; return 1; }
+    grep -qF 'OUT is missing file(s), rebuilding them: genome.rev.2.ebwt' <<< "$out" &&
+    [ -s "$P/refs/g/genome.rev.2.ebwt" ] && [ -s "$P/refs/g/mirandmore_reference.json" ] ||
+        { echo "missing index file not rebuilt:"; echo "$out" | tail -n 5; return 1; }
+    cp "$P/vars.py" "$P/vars.base"
+    echo "HAIRPINS_DIR = 'refs/hp'" >> "$P/vars.py"
+    run_pipeline "$P" -n || { echo "dry run with the repaired folder failed, see $P/run.log"; return 1; }
+    mv "$P/vars.base" "$P/vars.py"
+    ## one build at a time per folder (here the lock held by flock)
+    out=$(cd "$P" && flock refs/hp/.mirandmore_build.lock "$mnm" build-hairpins OUT=refs/hp 2>&1) &&
+        { echo "build-hairpins ran while the folder was locked"; return 1; }
+    grep -qxF "ERROR: another mirandmore build is running in $P/refs/hp" <<< "$out" ||
+        { echo "locked folder not refused:"; echo "$out" | tail -n 5; return 1; }
     echo "built and checked reference folders"
 }
 

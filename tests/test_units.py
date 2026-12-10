@@ -25,7 +25,8 @@ from RNAMachine import rna_generator
 from reference import (make_manifest, write_manifest, read_manifest, compare,
                        parse_tool_version, version_note, sha256_file,
                        hairpin_parameters, hairpin_files, HAIRPIN_FOLDER_FILES,
-                       cleaned_folder)
+                       cleaned_folder, project_cleaned_ancestor, genome_index_files,
+                       missing_files, MANIFEST_NAME, STAMP_NAME, LOCK_NAME)
 
 PRE_LEN = 140
 STRUCTURE = '.' * 30 + '(' * 22 + '.' * 35 + ')' * 22 + '.' * 31
@@ -517,6 +518,74 @@ def test_parameters_helpers():
     assert env['SHELL'] == '/bin/bash'
     assert env['SPAWN']('/bin/bash', None, '/bin/bash', ('/bin/bash', '-c', 'a | b'), {}) == 0
     assert calls == [('/bin/bash', '/bin/bash', ['set -o pipefail;', '/bin/bash', '-c', 'a | b'])]
+
+
+def test_project_cleaned_ancestor():
+    # OUT inside a folder that mirandmore -c deletes in another project
+    with tempfile.TemporaryDirectory() as d:
+        cleaned = ['mirandmore_dbs', 'samples', 'results']
+        p = os.path.join(d, 'p')
+        os.makedirs(os.path.join(p, 'results'))
+        assert project_cleaned_ancestor(os.path.join(p, 'results', 'hp'), cleaned) is None
+        open(os.path.join(p, 'meta.csv'), 'w').close()
+        results = os.path.realpath(os.path.join(p, 'results'))
+        assert project_cleaned_ancestor(os.path.join(p, 'results', 'hp', 'x'), cleaned) == results
+        assert project_cleaned_ancestor(os.path.join(p, 'results'), cleaned) == results
+        assert project_cleaned_ancestor(os.path.join(p, 'Results', 'hp'), cleaned) == \
+            os.path.join(os.path.realpath(p), 'Results')
+        assert project_cleaned_ancestor(os.path.join(p, 'refs', 'hp'), cleaned) is None
+        assert project_cleaned_ancestor(os.path.join(p, 'results_hp'), cleaned) is None
+        # through a symlink
+        os.symlink(os.path.join(p, 'results'), os.path.join(d, 'link'))
+        assert project_cleaned_ancestor(os.path.join(d, 'link', 'hp'), cleaned) == results
+        # vars.py also marks a project
+        q = os.path.join(d, 'q')
+        os.makedirs(os.path.join(q, 'mirandmore_dbs'))
+        open(os.path.join(q, 'vars.py'), 'w').close()
+        assert project_cleaned_ancestor(os.path.join(q, 'mirandmore_dbs', 'g'), cleaned) == \
+            os.path.realpath(os.path.join(q, 'mirandmore_dbs'))
+
+
+def test_stamp_and_folder_files():
+    # the stamp of an unfinished build is written and read like a manifest
+    with tempfile.TemporaryDirectory() as d:
+        m = _manifest_fixture(d)[4]
+        write_manifest(d, m, STAMP_NAME)
+        assert read_manifest(d, STAMP_NAME) == m
+        assert read_manifest(d) is None          # not the manifest
+        assert not [f for f in os.listdir(d) if f.startswith(STAMP_NAME + '.')]   # no temp file
+        # make_manifest reuses the checksums already computed
+        g = os.path.join(d, 'g.fa')
+        with open(g, 'w') as f:
+            f.write('>c\nACGT\n')
+        m1 = make_manifest('genome_index', {'GENOME': g}, {}, {}, '0.4.0', index='g')
+        m2 = make_manifest('genome_index', {'GENOME': g}, {}, {}, '0.4.0', index='g',
+                           checksums={'GENOME': sha256_file(g)})
+        assert m1 == m2
+        assert genome_index_files('g') == \
+            ['g.1.ebwt', 'g.2.ebwt', 'g.rev.1.ebwt', 'g.rev.2.ebwt', 'bwt.log', 'bwt.err']
+        assert missing_files(d, ['g.fa', 'g.1.ebwt', STAMP_NAME]) == ['g.1.ebwt']
+
+
+def test_lock_folder():
+    # one build per folder: a second process cannot take the lock
+    with tempfile.TemporaryDirectory() as d:
+        code = ("import sys; sys.path.insert(0, %r); import reference; "
+                "print(reference.lock_folder(%r))" % (LIB, d))
+        def other():
+            return subprocess.run([sys.executable, '-c', code], stdout = subprocess.PIPE,
+                                  universal_newlines = True).stdout.strip()
+        assert other() == 'True'   # released when the process ends
+        import reference
+        assert reference.lock_folder(d) is True
+        try:
+            assert os.path.isfile(os.path.join(d, LOCK_NAME))
+            assert other() == 'False'
+        finally:
+            for f in reference._LOCKS:
+                f.close()
+            del reference._LOCKS[:]
+        assert other() == 'True'
 
 
 TESTS = [f for name, f in list(globals().items()) if name.startswith('test_') and callable(f)]
