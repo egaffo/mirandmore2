@@ -227,6 +227,18 @@ case_reference_build() {
     [ "$(echo "$out" | tail -n 1)" == "HAIRPINS_DIR = '$P/refs/hp'" ] ||
         { echo "build-hairpins did not end with the HAIRPINS_DIR line:"; echo "$out" | tail -n 3; return 1; }
     [ -s "$P/$blob" ] || { echo "missing $blob"; return 1; }
+    ## the files a run uses (reference.HAIRPIN_FOLDER_FILES) are all the
+    ## files of the folder, except the manifest, the SCons state, the
+    ## chromosome lengths extend_hairpins.py uses and the extended hairpin
+    ## FASTA symlink that bowtie_index.py puts next to the index
+    local listed found
+    listed=$(launcher_env python -c 'import reference; print("\n".join(reference.HAIRPIN_FOLDER_FILES))' | sort)
+    found=$(cd "$P/refs/hp" && find . \( -type f -o -type l \) | sed 's#^\./##' |
+            grep -vxF -e mirandmore_reference.json -e .sconsign.dblite \
+                      -e annotation_files/extended_annotation/chrlen.genome \
+                      -e bwt_ext_hairpins_index/hairpin.extended.fa | sort)
+    [ "$found" == "$listed" ] ||
+        { echo "refs/hp files differ from reference.HAIRPIN_FOLDER_FILES:"; diff <(echo "$listed") <(echo "$found"); return 1; }
     out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/g 2>&1) ||
         { echo "build-genome-index failed:"; echo "$out" | tail -n 20; return 1; }
     [ -s "$P/refs/g/genome.1.ebwt" ] || { echo "missing refs/g/genome.1.ebwt"; return 1; }
@@ -364,6 +376,13 @@ case_reference_refused() {
     cp -r "$P/refs/hp" "$P/refs/hp_rnafold"
     sed -i 's/"RNAfold": "[^"]*"/"RNAfold": "0.0.1"/' "$P/refs/hp_rnafold/mirandmore_reference.json"
     refused "RNAfold: folder '0.0.1'" "HAIRPINS_DIR = 'refs/hp_rnafold'" || return
+    ## mirandmore -c is not stopped by a folder that a run refuses, and
+    ## leaves it intact
+    local before
+    before=$(cd "$P" && folder_sums refs)
+    (cd "$P" && "$mnm" -c > clean.log 2>&1) ||
+        { echo "mirandmore -c with a refused HAIRPINS_DIR failed, see $P/clean.log"; return 1; }
+    [ "$(cd "$P" && folder_sums refs)" == "$before" ] || { echo "mirandmore -c changed refs/"; return 1; }
     refused "cannot be used with PREDICT_NOVEL_PREMIRS" "$hp" "PREDICT_NOVEL_PREMIRS = True" || return
     refused "kind: folder genome_index, expected hairpins" "HAIRPINS_DIR = 'refs/g'" || return
     mkdir "$P/refs/empty"
@@ -376,6 +395,12 @@ case_reference_refused() {
         { echo "build-genome-index of the --seed 8 genome failed:"; echo "$out" | tail -n 20; return 1; }
     refused "was built from another genome" "BOWTIE_GENOME_INDEX = 'refs/g8/genome'" || return
     grep -qF "ERROR: BOWTIE_GENOME_INDEX $P/refs/g8/genome was built from another genome:" "$P/run.log" ||
+        { echo "unexpected error message:"; tail -n 5 "$P/run.log"; return 1; }
+    ## a genome index manifest of another format
+    cp -r "$P/refs/g" "$P/refs/g_format"
+    sed -i 's/"format": 1/"format": 2/' "$P/refs/g_format/mirandmore_reference.json"
+    refused "format: folder 2, this miR&moRe2 1" "BOWTIE_GENOME_INDEX = 'refs/g_format/genome'" || return
+    grep -qxF "ERROR: BOWTIE_GENOME_INDEX $P/refs/g_format/genome cannot be used:" "$P/run.log" ||
         { echo "unexpected error message:"; tail -n 5 "$P/run.log"; return 1; }
     [ ! -e "$P/mirandmore_dbs" ] && [ ! -e "$P/samples" ] || { echo "a refused dry run built files"; return 1; }
     echo "refused $n mismatched folders"
@@ -406,9 +431,12 @@ case_reference_chrm_prefix() {
 
 for name in $SELECTED; do
     P=$WORK/$name
-    if [ -e "$P" ]; then
-        echo "$P exists: remove it or set another MNM_TEST_DIR" >&2; exit 2
-    fi
+    ## (cases also use $P.<suffix> and $WORK/refs_<case>)
+    for path in "$P" "$P".* "$WORK/refs_$name"; do
+        if [ -e "$path" ]; then
+            echo "$path exists: remove it or set another MNM_TEST_DIR" >&2; exit 2
+        fi
+    done
     details=$("case_$name" 2>&1)
     if [ $? == 0 ]; then report PASS "$name" "$details"
     else report FAIL "$name" "$details"; fi

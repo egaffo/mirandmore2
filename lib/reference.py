@@ -214,10 +214,24 @@ def hairpin_files(folder, env):
 
 def cleaned_folder(path, project_dir, cleaned_dirs):
     """The folder of cleaned_dirs (relative to project_dir: the folders that
-    mirandmore -c deletes) that is or holds `path`, or None."""
+    mirandmore -c deletes) that is or holds `path`, or None. Besides the
+    paths, the existing folders are compared with os.path.samefile, so
+    that e.g. 'Results/hp' is found on a case-insensitive file system."""
     real = os.path.realpath(path)
-    for name in cleaned_dirs:
-        top = os.path.realpath(os.path.join(project_dir, name))
-        if real == top or real.startswith(top + os.sep):
+    tops = [(name, os.path.join(project_dir, name)) for name in cleaned_dirs]
+    for name, top in tops:
+        real_top = os.path.realpath(top)
+        if real == real_top or real.startswith(real_top + os.sep):
             return name
+    existing = [(name, top) for name, top in tops if os.path.isdir(top)]
+    folder = os.path.abspath(path)
+    while existing:
+        if os.path.isdir(folder):
+            for name, top in existing:
+                if os.path.samefile(folder, top):
+                    return name
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            break
+        folder = parent
     return None

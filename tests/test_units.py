@@ -470,6 +470,16 @@ def test_cleaned_folder():
         assert cleaned_folder(os.path.join(d, 'refs', 'hp'), d, cleaned) is None
         assert cleaned_folder(os.path.join(d, 'samples_hp'), d, cleaned) is None
         assert cleaned_folder(d, d, cleaned) is None
+        # another name of an existing cleaned folder (on macOS, 'Results'
+        # for 'results'), here a symlink with the path comparison disabled:
+        # os.path.samefile still finds it
+        os.mkdir(os.path.join(d, 'results'))
+        os.symlink(os.path.join(d, 'results'), os.path.join(d, 'Results'))
+        from unittest import mock
+        with mock.patch('reference.os.path.realpath', side_effect = os.path.abspath):
+            assert cleaned_folder(os.path.join(d, 'Results', 'hp'), d, cleaned) == 'results'
+            assert cleaned_folder(os.path.join(d, 'Results'), d, cleaned) == 'results'
+            assert cleaned_folder(os.path.join(d, 'refs', 'hp'), d, cleaned) is None
 
 
 TESTS = [f for name, f in list(globals().items()) if name.startswith('test_') and callable(f)]

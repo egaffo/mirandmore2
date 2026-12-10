@@ -117,14 +117,20 @@ def refuse_cleaned_folder(name, folder):
               ', which mirandmore -c deletes: move it to another folder')
         Exit(1)
 
+## mirandmore -c only checks that it would not delete a folder: a folder
+## that a run would refuse (e.g. after a tool update) must not stop the
+## cleaning of the project
+cleaning = GetOption('clean')
+
 hairpins_dir = ''
 if env['HAIRPINS_DIR'] != '':
     hairpins_dir = os.path.normpath(os.path.join(Dir('#').abspath, env['HAIRPINS_DIR']))
-    if env['PREDICT_NOVEL_PREMIRS']:
+    if env['PREDICT_NOVEL_PREMIRS'] and not cleaning:
         print('ERROR: HAIRPINS_DIR cannot be used with PREDICT_NOVEL_PREMIRS = True: '\
               'the annotation includes the novel precursors of this project')
         Exit(1)
     refuse_cleaned_folder('HAIRPINS_DIR', hairpins_dir)
+if hairpins_dir and not cleaning:
     hairpins_manifest = reference.read_manifest(hairpins_dir)
     if not os.path.isdir(hairpins_dir):
         differences = ['the folder does not exist']
@@ -181,21 +187,26 @@ else:
     index_dir, index_name = os.path.split(env['BOWTIE_GENOME_INDEX'])
     index_manifest = reference.read_manifest(index_dir)
     if index_manifest is not None and '_error' in index_manifest:
-        print('warning: BOWTIE_GENOME_INDEX not checked: ' +\
-              os.path.join(index_dir, reference.MANIFEST_NAME) + ' is unreadable: ' +\
-              index_manifest['_error'])
+        if not cleaning:
+            print('warning: BOWTIE_GENOME_INDEX not checked: ' +\
+                  os.path.join(index_dir, reference.MANIFEST_NAME) + ' is unreadable: ' +\
+                  index_manifest['_error'])
     elif index_manifest is not None and index_manifest.get('kind') == 'genome_index' and \
          index_manifest.get('index') == index_name:
         refuse_cleaned_folder('BOWTIE_GENOME_INDEX', index_dir)
-        differences = reference.compare(index_manifest, 'genome_index',
-                                        {'GENOME': input_checksum('GENOME')}, {}, {})
+        header = 'cannot be used:'
+        ## another manifest format
+        differences = [] if cleaning else \
+                      reference.compare(index_manifest, 'genome_index', {}, {}, {})
+        if not cleaning and not differences:
+            header = 'was built from another genome:'
+            differences = reference.compare(index_manifest, 'genome_index',
+                                            {'GENOME': input_checksum('GENOME')}, {}, {})
         if differences:
-            print('ERROR: BOWTIE_GENOME_INDEX ' + env['BOWTIE_GENOME_INDEX'] +\
-                  ' was built from another genome:')
+            print('ERROR: BOWTIE_GENOME_INDEX ' + env['BOWTIE_GENOME_INDEX'] + ' ' + header)
             for message in differences:
                 print('  ' + message)
             Exit(1)
-
 
 
 bowtie_indexes.append(genome_bowtie_index)
