@@ -232,6 +232,14 @@ case_reference_build() {
     [ -s "$P/refs/g/genome.1.ebwt" ] || { echo "missing refs/g/genome.1.ebwt"; return 1; }
     grep -qxF "BOWTIE_GENOME_INDEX = '$P/refs/g/genome'" <<< "$out" ||
         { echo "build-genome-index did not print the BOWTIE_GENOME_INDEX line"; return 1; }
+    grep -q '"kind": "genome_index"' "$P/refs/g/mirandmore_reference.json" &&
+    grep -q '"index": "genome"' "$P/refs/g/mirandmore_reference.json" ||
+        { echo "unexpected refs/g/mirandmore_reference.json"; return 1; }
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=refs/g 2>&1) ||
+        { echo "rerun of build-genome-index failed:"; echo "$out" | tail -n 20; return 1; }
+    grep -q 'is up to date' <<< "$out" &&
+    grep -qxF "BOWTIE_GENOME_INDEX = '$P/refs/g/genome'" <<< "$out" ||
+        { echo "rerun of build-genome-index not up to date:"; echo "$out" | tail -n 5; return 1; }
     ## rerun: up to date, nothing rebuilt
     local mtime
     touch -d '2 minutes ago' "$P/$blob"; mtime=$(stat -c %Y "$P/$blob")
@@ -259,6 +267,24 @@ case_reference_build() {
     grep -qF 'must not contain spaces' <<< "$out" ||
         { echo "OUT with a space not refused:"; echo "$out" | tail -n 5; return 1; }
     [ ! -e "$P/refs/a b" ] || { echo "refs/a b was created"; return 1; }
+    ## OUT with a shell-special character
+    out=$(cd "$P" && "$mnm" build-hairpins 'OUT=refs/o;q' 2>&1) &&
+        { echo "build-hairpins took an OUT with a ';'"; return 1; }
+    grep -qF 'OUT must contain only letters, digits and . _ / + -' <<< "$out" ||
+        { echo "OUT with a ';' not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ ! -e "$P/refs/o;q" ] && [ ! -e "$P/refs/o" ] || { echo "refs/o;q or refs/o was created"; return 1; }
+    ## no OUT; OUT the project folder (also the folder of GENOME)
+    out=$(cd "$P" && "$mnm" build-hairpins 2>&1) && { echo "build-hairpins ran without OUT"; return 1; }
+    grep -qF 'OUT=DIR is required' <<< "$out" || { echo "missing OUT not refused:"; echo "$out" | tail -n 5; return 1; }
+    out=$(cd "$P" && "$mnm" build-genome-index OUT=. 2>&1) && { echo "build-genome-index took OUT=."; return 1; }
+    grep -qF 'OUT must be a separate folder' <<< "$out" ||
+        { echo "OUT=. not refused:"; echo "$out" | tail -n 5; return 1; }
+    [ ! -e "$P/.sconsign.dblite" ] || { echo "OUT=. left .sconsign.dblite in the project"; return 1; }
+    ## GENOME neither in vars.py (none in refs/) nor on the command line
+    out=$(cd "$P/refs" && "$mnm" build-genome-index OUT=x 2>&1) && { echo "build-genome-index ran without GENOME"; return 1; }
+    grep -qF 'ERROR: GENOME is not set (in vars.py or GENOME=...)' <<< "$out" ||
+        { echo "unset GENOME not reported:"; echo "$out" | tail -n 5; return 1; }
+    [ ! -e "$P/refs/x" ] || { echo "the refused build left refs/x"; return 1; }
     ## interrupted build (no manifest): resumes and writes the manifest
     rm "$P/refs/hp/mirandmore_reference.json"
     out=$(cd "$P" && "$mnm" build-hairpins OUT=refs/hp 2>&1) ||

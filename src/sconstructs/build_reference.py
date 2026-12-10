@@ -102,12 +102,21 @@ except OSError:
 def caller_path(path):
     return os.path.normpath(os.path.join(caller_dir, str(path)))
 
+## the input files: set in vars.py or on the command line (the run
+## defaults, e.g. hg38.fa, are not meant for these commands)
+input_names = ['GENOME', 'GFF_FILE'] if spec['kind'] == 'hairpins' else ['GENOME']
+set_names = parameters.vars_py_names(vars_py) | set(ARGUMENTS.keys())
+for name in input_names:
+    if name not in set_names:
+        print('ERROR: ' + name + ' is not set (in vars.py or ' + name + '=...)')
+        Exit(1)
+
 out_dir = caller_path(env['OUT'])
-env.Replace(GENOME = caller_path(env['GENOME']))
-inputs = {'GENOME': env['GENOME']}
+inputs = {}
+for name in input_names:
+    env.Replace(**{name: caller_path(env[name])})
+    inputs[name] = env[name]
 if spec['kind'] == 'hairpins':
-    env.Replace(GFF_FILE = caller_path(env['GFF_FILE']))
-    inputs['GFF_FILE'] = env['GFF_FILE']
     run_parameters = reference.hairpin_parameters(env)
     env.Replace(CHRM_PREFIX_TO_REMOVE = run_parameters['CHRM_PREFIX_TO_REMOVE'])
 else:
@@ -117,6 +126,18 @@ missing = [name + ' = ' + path for name, path in sorted(inputs.items())
            if not os.path.isfile(path)]
 if missing:
     print('ERROR: file not found: ' + '; '.join(missing))
+    Exit(1)
+
+## OUT must not be the project folder nor hold an input: the index symlinks
+## the genome into OUT, and SCons would see a dependency cycle
+real_out = os.path.realpath(out_dir)
+input_dirs = set()
+for path in inputs.values():
+    input_dirs.add(os.path.realpath(os.path.dirname(path)))
+    input_dirs.add(os.path.dirname(os.path.realpath(path)))
+if real_out == os.path.realpath(caller_dir) or real_out in input_dirs:
+    print('ERROR: OUT must be a separate folder, not the project folder or the folder of ' +\
+          ' or '.join(input_names) + ': ' + out_dir)
     Exit(1)
 
 def vars_line(index):

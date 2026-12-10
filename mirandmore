@@ -88,11 +88,17 @@ if [[ "${args[0]:-}" == build-genome-index || "${args[0]:-}" == build-hairpins ]
         echo "ERROR: OUT=DIR is required: mirandmore $MNM_COMMAND OUT=DIR ..." >&2
         exit 1
     fi
+    [[ "$out" == /* ]] || out=$PWD/$out
+    ## the pipeline commands do not quote paths: OUT (and the directories
+    ## above it) must not need quoting
     if [[ "$out" == *[[:space:]]* ]]; then
         echo "ERROR: OUT must not contain spaces (the pipeline commands do not quote paths): '$out'" >&2
         exit 1
     fi
-    [[ "$out" == /* ]] || out=$PWD/$out
+    if ! [[ "$out" =~ ^[A-Za-z0-9._/+-]+$ ]]; then
+        echo "ERROR: OUT must contain only letters, digits and . _ / + - (got: $out)" >&2
+        exit 1
+    fi
     args[$out_i]="OUT=$out"
     ## the first directory that mkdir creates, if any
     created=""

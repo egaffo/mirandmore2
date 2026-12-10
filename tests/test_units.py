@@ -423,6 +423,8 @@ def test_run_parameters():
             f.write("GENOME = 'g.fa'\nNO_ADAPTER = True\nx = 1\n")
         assert parameters.unknown_vars_py_names(path, v.keys()) == ['NO_ADAPTER']
         assert parameters.unknown_vars_py_names(os.path.join(d, 'none.py'), keys) == []
+        assert parameters.vars_py_names(path) == {'GENOME', 'NO_ADAPTER'}
+        assert parameters.vars_py_names(os.path.join(d, 'none.py')) == set()
 
 
 def test_hairpin_parameters():

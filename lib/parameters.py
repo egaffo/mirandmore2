@@ -86,14 +86,20 @@ def add_run_parameters(vars):
                           'conservative')
 
 
+def vars_py_names(path):
+    """The parameter names (upper case) that vars.py sets; an empty set if
+    `path` does not exist."""
+    if not os.path.exists(path):
+        return set()
+    user_vars = {}
+    with open(path) as vars_file:
+        exec(vars_file.read(), {}, user_vars)
+    return set(k for k in user_vars if k.isupper())
+
+
 def unknown_vars_py_names(path, known):
     """Names of vars.py (upper case) that are not in `known`, sorted.
     SCons silently ignores undeclared variables, e.g. misspelled names.
     Returns [] if `path` does not exist."""
-    if not os.path.exists(path):
-        return []
     known = set(known)   # SCons' Variables.keys() is a generator
-    user_vars = {}
-    with open(path) as vars_file:
-        exec(vars_file.read(), {}, user_vars)
-    return sorted(k for k in user_vars if k.isupper() and k not in known)
+    return sorted(k for k in vars_py_names(path) if k not in known)
