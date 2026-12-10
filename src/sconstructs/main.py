@@ -17,10 +17,7 @@ parameters.add_run_parameters(vars)
 
 ## SCons silently ignores the variables of vars.py that are not declared,
 ## e.g. misspelled parameter names: stop with an error instead
-unknown_vars = parameters.unknown_vars_py_names('vars.py', vars.keys())
-if unknown_vars:
-    print('ERROR: unknown parameter(s) in vars.py: ' + ', '.join(unknown_vars) +\
-          '. Check the parameter names in the README.')
+if not parameters.check_vars_py('vars.py', vars.keys()):
     Exit(1)
 
 env = Environment(ENV = os.environ,
@@ -41,15 +38,8 @@ if GetOption('help'):
     print(vars.GenerateHelpText(env))
     Exit(0)
 
-## Run the commands with bash and 'set -o pipefail', so that the failure of
-## any command in a pipeline (e.g. bowtie in 'zcat | bowtie | gzip') stops
-## the build instead of being masked by the exit status of the last command.
-## Commands that tolerate a non-matching grep say so explicitly ('|| true').
-env['SHELL'] = '/bin/bash'
-_default_spawn = env['SPAWN']
-def _pipefail_spawn(sh, escape, cmd, args, spawn_env):
-    return _default_spawn(sh, escape, cmd, ['set -o pipefail;'] + list(args), spawn_env)
-env['SPAWN'] = _pipefail_spawn
+## Run the commands with bash and 'set -o pipefail' (see parameters.py)
+parameters.setup_pipefail(env)
 
 SCONSCRIPT_HOME = os.path.join(env['ENV']['MIRANDMORE_HOME'],'src','sconstructs')
 env['SCONSCRIPT_HOME'] = SCONSCRIPT_HOME
@@ -92,11 +82,7 @@ results_dir = 'results'
 
 ## REUSABLE REFERENCE FOLDERS (mirandmore build-hairpins, build-genome-index):
 ## checked here, before anything is built (also with mirandmore -n)
-try:
-    with open(os.path.join(env['ENV']['MIRANDMORE_HOME'], 'VERSION')) as version_file:
-        VERSION = version_file.read().strip()
-except OSError:
-    VERSION = 'unknown'
+VERSION = parameters.read_version(env['ENV']['MIRANDMORE_HOME'])
 
 _checksums = {}
 def input_checksum(name):

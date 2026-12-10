@@ -50,10 +50,7 @@ vars = Variables(vars_py)
 parameters.add_run_parameters(vars)
 vars.Add('OUT', 'The folder to build (required)', '')
 
-unknown_vars = parameters.unknown_vars_py_names(vars_py, vars.keys())
-if unknown_vars:
-    print('ERROR: unknown parameter(s) in ' + vars_py + ': ' + ', '.join(unknown_vars) +\
-          '. Check the parameter names in the README.')
+if not parameters.check_vars_py(vars_py, vars.keys()):
     Exit(1)
 
 ## on the command line, only the command's own parameters
@@ -83,21 +80,13 @@ if GetOption('help'):
     Exit(0)
 
 ## Run the commands with bash and 'set -o pipefail', as main.py does
-env['SHELL'] = '/bin/bash'
-_default_spawn = env['SPAWN']
-def _pipefail_spawn(sh, escape, cmd, args, spawn_env):
-    return _default_spawn(sh, escape, cmd, ['set -o pipefail;'] + list(args), spawn_env)
-env['SPAWN'] = _pipefail_spawn
+parameters.setup_pipefail(env)
 
 MIRANDMORE_HOME = env['ENV']['MIRANDMORE_HOME']
 SCONSCRIPT_HOME = os.path.join(MIRANDMORE_HOME, 'src', 'sconstructs')
 env['SCONSCRIPT_HOME'] = SCONSCRIPT_HOME
 env['MIRANDMORE_BIN'] = os.path.join(MIRANDMORE_HOME, 'src', 'utils')
-try:
-    with open(os.path.join(MIRANDMORE_HOME, 'VERSION')) as version_file:
-        VERSION = version_file.read().strip()
-except OSError:
-    VERSION = 'unknown'
+VERSION = parameters.read_version(MIRANDMORE_HOME)
 
 def caller_path(path):
     return os.path.normpath(os.path.join(caller_dir, str(path)))

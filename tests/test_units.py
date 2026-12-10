@@ -4,8 +4,8 @@
     python tests/test_units.py      (exit status 1 if any test fails)
     pytest tests/                   (same tests, if pytest is installed)
 
-Only Python is needed; test_filter_trimmed also needs HTSeq and is skipped
-without it.
+Only Python is needed; test_filter_trimmed also needs HTSeq and
+test_run_parameters needs SCons: they are skipped without them.
 
 The precursor tests use a 140-nt (extended) precursor folded as:
 flank 1-30, 5p arm 31-52 paired with the 3p arm 88-109, loop 53-87,
@@ -26,7 +26,6 @@ from reference import (make_manifest, write_manifest, read_manifest, compare,
                        parse_tool_version, version_note, sha256_file,
                        hairpin_parameters, hairpin_files, HAIRPIN_FOLDER_FILES,
                        cleaned_folder)
-import parameters
 
 PRE_LEN = 140
 STRUCTURE = '.' * 30 + '(' * 22 + '.' * 35 + ')' * 22 + '.' * 31
@@ -411,7 +410,11 @@ def test_version_note():
 
 
 def test_run_parameters():
-    from SCons.Variables import Variables
+    try:
+        from SCons.Variables import Variables
+    except ImportError:
+        raise unittest.SkipTest('SCons is not installed')
+    import parameters
     v = Variables(None)
     parameters.add_run_parameters(v)
     keys = list(v.keys())
@@ -480,6 +483,40 @@ def test_cleaned_folder():
             assert cleaned_folder(os.path.join(d, 'Results', 'hp'), d, cleaned) == 'results'
             assert cleaned_folder(os.path.join(d, 'Results'), d, cleaned) == 'results'
             assert cleaned_folder(os.path.join(d, 'refs', 'hp'), d, cleaned) is None
+
+
+def test_parameters_helpers():
+    # the helpers shared by main.py and build_reference.py; the module
+    # loads without SCons
+    r = subprocess.run([sys.executable, '-c', "import sys; sys.modules['SCons'] = None; "
+                        "sys.path.insert(0, %r); import parameters" % LIB],
+                       stdout = subprocess.PIPE, stderr = subprocess.STDOUT,
+                       universal_newlines = True)
+    assert r.returncode == 0, r.stdout
+    import parameters, io, contextlib
+    with tempfile.TemporaryDirectory() as d:
+        assert parameters.read_version(d) == 'unknown'
+        with open(os.path.join(d, 'VERSION'), 'w') as f:
+            f.write('0.4.0\n')
+        assert parameters.read_version(d) == '0.4.0'
+        path = os.path.join(d, 'vars.py')
+        with open(path, 'w') as f:
+            f.write("GENOME = 'g.fa'\nNO_ADAPTER = True\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert parameters.check_vars_py(path, ['GENOME', 'NOADAPTER']) is False
+        assert out.getvalue() == 'ERROR: unknown parameter(s) in ' + path + ': NO_ADAPTER. '\
+                                 'Check the parameter names in the README.\n'
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            assert parameters.check_vars_py(path, ['GENOME', 'NO_ADAPTER']) is True
+            assert parameters.check_vars_py(os.path.join(d, 'none.py'), []) is True
+        assert out.getvalue() == ''
+    calls = []
+    env = {'SPAWN': lambda sh, escape, cmd, args, spawn_env: calls.append((sh, cmd, args)) or 0}
+    parameters.setup_pipefail(env)
+    assert env['SHELL'] == '/bin/bash'
+    assert env['SPAWN']('/bin/bash', None, '/bin/bash', ('/bin/bash', '-c', 'a | b'), {}) == 0
+    assert calls == [('/bin/bash', '/bin/bash', ['set -o pipefail;', '/bin/bash', '-c', 'a | b'])]
 
 
 TESTS = [f for name, f in list(globals().items()) if name.startswith('test_') and callable(f)]

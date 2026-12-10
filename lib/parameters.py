@@ -1,12 +1,15 @@
-"""The run parameters shared by the SConstructs (main.py and the commands that
-build reference folders)."""
-import os
+"""The run parameters and helpers shared by the SConstructs (main.py and
+build_reference.py, the commands that build reference folders).
 
-from SCons.Script import BoolVariable
+SCons is imported only where it is needed, so that the module loads
+without it (the unit tests need Python only)."""
+import os
 
 
 def add_run_parameters(vars):
     """Declare every miR&moRe2 run parameter on the SCons Variables `vars`."""
+    from SCons.Script import BoolVariable
+
     vars.Add('META', 
             ''''The metadata table file where you specify the project samples, conditions, etc..''', 
             'meta.csv')
@@ -103,3 +106,37 @@ def unknown_vars_py_names(path, known):
     Returns [] if `path` does not exist."""
     known = set(known)   # SCons' Variables.keys() is a generator
     return sorted(k for k in vars_py_names(path) if k not in known)
+
+
+def check_vars_py(path, known):
+    """SCons silently ignores the variables of vars.py that are not declared,
+    e.g. misspelled parameter names: print an error naming them. Returns
+    False if there are any (the caller stops), True otherwise."""
+    unknown = unknown_vars_py_names(path, known)
+    if unknown:
+        print('ERROR: unknown parameter(s) in ' + path + ': ' + ', '.join(unknown) +\
+              '. Check the parameter names in the README.')
+        return False
+    return True
+
+
+def setup_pipefail(env):
+    """Run the commands of `env` (a SCons environment) with bash and 'set -o
+    pipefail', so that the failure of any command in a pipeline (e.g. bowtie
+    in 'zcat | bowtie | gzip') stops the build instead of being masked by
+    the exit status of the last command. Commands that tolerate a
+    non-matching grep say so explicitly ('|| true')."""
+    env['SHELL'] = '/bin/bash'
+    default_spawn = env['SPAWN']
+    def pipefail_spawn(sh, escape, cmd, args, spawn_env):
+        return default_spawn(sh, escape, cmd, ['set -o pipefail;'] + list(args), spawn_env)
+    env['SPAWN'] = pipefail_spawn
+
+
+def read_version(home):
+    """The miR&moRe2 version, from the VERSION file of `home`."""
+    try:
+        with open(os.path.join(home, 'VERSION')) as version_file:
+            return version_file.read().strip()
+    except OSError:
+        return 'unknown'
