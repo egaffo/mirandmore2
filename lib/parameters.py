@@ -5,6 +5,7 @@ SCons is imported only where it is needed, so that the module loads
 without it (the unit tests need Python only)."""
 import datetime
 import os
+import re
 
 
 def add_run_parameters(vars):
@@ -134,13 +135,61 @@ def setup_pipefail(env):
     env['SPAWN'] = pipefail_spawn
 
 
-def read_version(home):
-    """The miR&moRe2 version, from the VERSION file of `home`."""
+def release_version(home):
+    """The release in the VERSION file of `home` (e.g. '0.4.0'), or 'unknown'."""
     try:
         with open(os.path.join(home, 'VERSION')) as version_file:
             return version_file.read().strip()
     except OSError:
         return 'unknown'
+
+
+## a Docker image has no .git: docker/Dockerfile writes the git describe
+## of the commit it was built from to this file
+GIT_DESCRIBE_FILE = 'GIT_DESCRIBE'
+
+
+def git_describe(home):
+    """`git describe --tags --dirty` of the miR&moRe2 code in `home` (e.g.
+    'v0.4.0', 'v0.4.0-3-geea6a83'): from git in a git checkout, from the
+    GIT_DESCRIBE_FILE in a Docker image; None if unknown (e.g. a conda
+    package, git missing, a worktree whose repository is not reachable)."""
+    if os.path.exists(os.path.join(home, '.git')):
+        import subprocess
+        try:
+            out = subprocess.run(['git', '-C', home, 'describe', '--tags', '--always', '--dirty',
+                                  '--match', 'v[0-9]*'],
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 stdin=subprocess.DEVNULL, universal_newlines=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if out.returncode != 0:
+            return None
+        return out.stdout.strip() or None
+    try:
+        with open(os.path.join(home, GIT_DESCRIBE_FILE)) as describe_file:
+            describe = describe_file.read().strip()
+    except OSError:
+        return None
+    return describe if describe not in ('', 'unknown') else None
+
+
+def version_string(release, describe):
+    """The version to report: `release` (VERSION) for the tagged release
+    (`describe` 'v' + release) or when `describe` is None; otherwise
+    `describe` without the 'v' (e.g. '0.4.0-3-geea6a83', '0.4.0-dirty'),
+    so that a build of an unreleased commit is not taken for the release.
+    A describe without a tag (a bare commit id) gives release + '+' + id."""
+    if describe is None or describe == 'v' + release:
+        return release
+    if re.match(r'v\d', describe):
+        return describe[1:]
+    return release + '+' + describe
+
+
+def read_version(home):
+    """The miR&moRe2 version of the code in `home` (see version_string())."""
+    return version_string(release_version(home), git_describe(home))
 
 
 ## The run-info file that every run writes in results/ (see main.py)

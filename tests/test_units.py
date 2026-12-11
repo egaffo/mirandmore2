@@ -457,6 +457,45 @@ def test_tool_versions_missing_tool():
             assert tool_versions(['bowtie', 'miRDeep2']) == {'bowtie': '', 'miRDeep2': ''}
 
 
+def test_version_string():
+    # an unreleased commit must not report the release
+    import parameters
+    v = parameters.version_string
+    assert v('0.4.0', None) == '0.4.0'
+    assert v('0.4.0', 'v0.4.0') == '0.4.0'
+    assert v('0.4.0', 'v0.4.0-3-geea6a83') == '0.4.0-3-geea6a83'
+    assert v('0.4.0', 'v0.4.0-dirty') == '0.4.0-dirty'
+    assert v('0.5.0', 'v0.4.0-5-g1234567') == '0.4.0-5-g1234567'
+    assert v('0.4.0', 'eea6a83') == '0.4.0+eea6a83'
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, 'VERSION'), 'w') as f:
+            f.write('0.4.0\n')
+        assert parameters.git_describe(d) is None and parameters.read_version(d) == '0.4.0'
+        # a Docker image: the GIT_DESCRIBE file
+        path = os.path.join(d, parameters.GIT_DESCRIBE_FILE)
+        for describe, version in (('v0.4.0\n', '0.4.0'), ('v0.4.0-3-geea6a83\n', '0.4.0-3-geea6a83'),
+                                  ('unknown\n', '0.4.0'), ('', '0.4.0')):
+            with open(path, 'w') as f:
+                f.write(describe)
+            assert parameters.read_version(d) == version, describe
+        # a git checkout: git describe (not the file)
+        try:
+            git = lambda *args: subprocess.run(['git', '-C', d] + list(args), check = True,
+                                               stdout = subprocess.DEVNULL, stderr = subprocess.DEVNULL)
+            git('init', '-q')
+            git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'a')
+            git('tag', 'v0.4.0')
+        except (OSError, subprocess.CalledProcessError):
+            return   # no git
+        os.remove(path)
+        assert parameters.read_version(d) == '0.4.0'   # VERSION untracked: not dirty
+        git('add', 'VERSION')
+        git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'b')
+        assert parameters.read_version(d) == '0.4.0-1-g' + subprocess.run(
+            ['git', '-C', d, 'rev-parse', '--short', 'HEAD'], stdout = subprocess.PIPE,
+            universal_newlines = True).stdout.strip()
+
+
 def test_parameter_sources():
     # command line (SCons ARGUMENTS) wins over vars.py, which wins over
     # the default

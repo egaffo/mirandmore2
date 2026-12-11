@@ -23,7 +23,15 @@ export MIRANDMORE_HOME
 
 case "${1:-}" in
     --version|-V)
-        echo "miR&moRe2 $(cat "$MIRANDMORE_HOME/VERSION" 2> /dev/null || echo unknown)"
+        ## the release, or the git describe of an unreleased commit (lib/parameters.py)
+        version=''
+        for py in python python3; do
+            version=$(PYTHONPATH=$MIRANDMORE_HOME/lib "$py" -c \
+                          'import os, parameters; print(parameters.read_version(os.environ["MIRANDMORE_HOME"]))' \
+                          2> /dev/null) && break
+        done
+        [ -n "$version" ] || version=$(cat "$MIRANDMORE_HOME/VERSION" 2> /dev/null || echo unknown)
+        echo "miR&moRe2 $version"
         exit 0 ;;
 esac
 

@@ -144,16 +144,25 @@ case_default() {
                    "r['parameters']['MIN_COUNT'] == '10'" "r['parameter_sources']['MIN_COUNT'] == 'default'" \
                    "r['parameters']['CHRM_PREFIX_TO_REMOVE'] == \"''\"" \
                    "r['tools']['cutadapt'] != ''" "'miRDeep2' not in r['tools']" || return
-    ## not rewritten by a dry run; rewritten by a run with nothing to build,
-    ## with the parameter of the command line (the default value, so that
-    ## no command changes)
+    ## untouched by a dry run and by a run that rebuilds nothing (here with
+    ## a parameter on the command line, at its default value)
     cp "$P/results/mirandmore_run.json" "$P/run_info.copy"
     run_pipeline "$P" "-n MIN_COUNT=10" || pipeline_failed "$P" || return
     cmp -s "$P/results/mirandmore_run.json" "$P/run_info.copy" ||
         { echo "mirandmore -n rewrote results/mirandmore_run.json"; return 1; }
     run_pipeline "$P" "MIN_COUNT=10" || pipeline_failed "$P" || return
     grep -q 'is up to date' "$P/run.log" || { echo "the rerun was not up to date, see $P/run.log"; return 1; }
-    check_run_info "r['parameters']['MIN_COUNT'] == '10'" "r['parameter_sources']['MIN_COUNT'] == 'command line'" \
+    cmp -s "$P/results/mirandmore_run.json" "$P/run_info.copy" ||
+        { echo "a run that rebuilt nothing rewrote results/mirandmore_run.json"; return 1; }
+    ## missing, and the results up to date: not written, with a note
+    rm "$P/results/mirandmore_run.json"
+    run_pipeline "$P" || pipeline_failed "$P" || return
+    [ ! -e "$P/results/mirandmore_run.json" ] && grep -q '^NOTE: results/mirandmore_run.json not written' "$P/run.log" ||
+        { echo "results/mirandmore_run.json written for up-to-date results, see $P/run.log"; return 1; }
+    ## results rebuilt (another MIN_COUNT): written, with the new value
+    run_pipeline "$P" "MIN_COUNT=100000" || pipeline_failed "$P" || return
+    check_run_info "r['parameters']['MIN_COUNT'] == '100000'" \
+                   "r['parameter_sources']['MIN_COUNT'] == 'command line'" \
                    "r['parameter_sources']['CPUS'] == 'vars.py'" || return
     echo "$summary; results/mirandmore_run.json as expected"
 }
@@ -255,9 +264,9 @@ case_failing_tool() {
     run_pipeline "$P" && { echo "the pipeline did not stop with an error"; return 1; }
     grep -q 'scons: \*\*\* .*hairpin_alignments.* Error' "$P/run.log" ||
         { echo "the pipeline failed, but not on the alignments, see $P/run.log"; return 1; }
-    ## the run-info file describes the run that failed
-    check_run_info "r['parameters']['MIN_LEN_FILTER'] == '40'" || return
-    echo "stopped with an error, as expected; run-info file written"
+    ## no results were built: no run-info file
+    [ ! -e "$P/results/mirandmore_run.json" ] || { echo "results/mirandmore_run.json written by a failed run"; return 1; }
+    echo "stopped with an error, as expected; no run-info file"
 }
 
 case_unknown_parameter() {

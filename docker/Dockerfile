@@ -53,9 +53,12 @@ ENV APP_NAME=mirandmore2
 COPY . /${APP_NAME}
 WORKDIR /${APP_NAME}
 
-# Record the tool versions. The launcher puts src/utils on the PATH: no
-# links to make (miRDeep2 comes from the bioconda mirdeep2 package).
+# Record the tool versions, and the git describe of the commit (GIT_DESCRIBE,
+# read by lib/parameters.py: the image has no .git). The launcher puts
+# src/utils on the PATH: no links to make (miRDeep2 comes from the bioconda
+# mirdeep2 package).
 RUN set -e; \
+    echo "${GIT_DESCRIBE}" > /${APP_NAME}/GIT_DESCRIBE; \
     { echo "miR&moRe2 ${GIT_DESCRIBE} (commit ${GIT_COMMIT})"; \
       echo; micromamba list -n mnm2 \
         | grep -E '^\s*(python|numpy|htseq|biopython|cutadapt|scons|bowtie|bedtools|samtools|viennarna|fastqc|mirdeep2|perl|openjdk|r-base|r-data.table|r-plyr|r-getopt|r-optparse)\s'; \

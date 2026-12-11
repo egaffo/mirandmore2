@@ -166,14 +166,14 @@ The 'results' directory will be generated after running miR&moRe2. In it you'll 
 
 ### The run-info file
 
-Every run writes `results/mirandmore_run.json`, for example:
+A run that builds the results writes `results/mirandmore_run.json`, for example:
 
 ```json
 {
   "created": "2026-12-11",
   "format": 1,
   "kind": "run",
-  "mirandmore_version": "0.5.0",
+  "mirandmore_version": "0.4.0-3-geea6a83",
   "parameter_sources": {"ADAPTER": "vars.py", "CPUS": "command line", "MIN_COUNT": "default", "...": "..."},
   "parameters": {"ADAPTER": "TGGAATTCTCGGGTGCCAAGG", "CPUS": "4", "MIN_COUNT": "10", "...": "..."},
   "tools": {"R": "4.5.3", "RNAfold": "2.8.0", "bedtools": "2.31.1", "bowtie": "1.3.1", "cutadapt": "5.2", "samtools": "1.24"}
@@ -184,7 +184,9 @@ Every run writes `results/mirandmore_run.json`, for example:
   - `parameter_sources` tells where each value comes from: `"command line"` (e.g. `mirandmore CPUS=4`, which wins over vars.py), `"vars.py"` or `"default"`.
   - `tools` has the versions of bowtie, samtools, bedtools, RNAfold and R, of the trimmer (cutadapt, or fastx_clipper with `TRIMMER = 'fastxtoolkit'`; none with `NOADAPTER = True`) and of miRDeep2 with `PREDICT_NOVEL_PREMIRS = True`; `""` if a version cannot be read.
 
-The file is rewritten at every run that executes commands, before anything is built and also when the results are already up to date, so it describes the latest run (also one that stopped with an error). `mirandmore -n` (dry run), `mirandmore -h` and a run stopped by a parameter check do not write it; `mirandmore -c` deletes it with the results. The R package mnm2tools reads it into the results' metadata.
+  - `mirandmore_version` is the release (e.g. `"0.4.0"`) for a release, or the `git describe` of the code for a git checkout or Docker image of an unreleased commit (e.g. `"0.4.0-3-geea6a83"`: 3 commits after v0.4.0; `-dirty` with uncommitted changes). `mirandmore --version` prints the same.
+
+The file describes the run that built the current results: it is written, after the result files, by a run that rebuilds any of them, and only then. A run that rebuilds no result file, for example a rerun with another miR&moRe2 version or other tool versions whose results are up to date, leaves it as it is; if the file is missing, such a run does not write it and prints a note (the results come from an earlier run: `mirandmore -c` and then `mirandmore` rebuild them and write it). A run that stops with an error before rebuilding the results also leaves it as it is. `mirandmore -n` (dry run) and `mirandmore -h` do not write it; `mirandmore -c` deletes it with the results. The R package mnm2tools reads it into the results' metadata.
 
 Parameters
 ================

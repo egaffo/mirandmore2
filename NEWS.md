@@ -2,12 +2,19 @@
 
 ## v0.5.0 (unreleased)
 
-- Every run writes the run-info file `results/mirandmore_run.json`: the
-  miR&moRe2 version, the value of every parameter with where it was set
-  (`vars.py`, command line or default) and the versions of the tools the
-  run uses (bowtie, samtools, bedtools, RNAfold, R, the trimmer, miRDeep2).
-  It is rewritten at every run that executes commands, also when the
-  results are up to date; not by `mirandmore -n`, `-h` or `-c`. See README.md.
+- A run that builds the results writes the run-info file
+  `results/mirandmore_run.json`: the miR&moRe2 version, the value of every
+  parameter with where it was set (`vars.py`, command line or default) and
+  the versions of the tools the run uses (bowtie, samtools, bedtools,
+  RNAfold, R, the trimmer, miRDeep2). It describes the run that built the
+  current results: written when a run rebuilds any result file, left as it
+  is by a run that rebuilds none (e.g. up-to-date results rerun with another
+  version or tools). See README.md.
+- A git checkout or Docker image of an unreleased commit reports its
+  `git describe` as version (e.g. `0.4.0-3-geea6a83`), in the run-info file,
+  the reference folder manifests and `mirandmore --version`; a release
+  reports its version (e.g. `0.4.0`). Docker images record it in the file
+  `GIT_DESCRIBE`.
 
 ## v0.4.0 (2026-12-10)
 

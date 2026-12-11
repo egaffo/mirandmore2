@@ -482,6 +482,7 @@ for sample in sorted(samples.keys()):
         results[sample]['non_mirna'] = non_mirna
         Clean('.', non_mirna_dir)
 
+collect_gene_counts = []
 if env['NON_MIRNAS']:
     ## MERGE SAMPLES' NON-MIRNA COUNTS
     sample_file_str = []
@@ -642,18 +643,44 @@ Clean('.', samples_dir)
 
 ## RUN-INFO FILE: results/mirandmore_run.json records the miR&moRe2
 ## version, the parameters with where each was set and the versions of
-## the tools the run uses. Written here, after every check of this file has
-## passed and before SCons builds anything, at every run that executes
-## commands, also when the results are already up to date: it describes the
-## latest run, including one that stops with an error. Not written by
-## mirandmore -c (it is deleted with results/), -n and -q (SCons executes
-## nothing), or -h (stopped above).
-if not (cleaning or GetOption('no_exec') or GetOption('question')):
-    run_info_dir = Dir(results_dir).abspath
-    if not os.path.isdir(run_info_dir):
-        os.makedirs(run_info_dir)
-    reference.write_manifest(run_info_dir,
-                             parameters.make_run_info(run_parameters, run_parameter_sources,
-                                                      reference.tool_versions(parameters.run_tools(env)),
-                                                      VERSION),
-                             parameters.RUN_INFO_NAME)
+## the tools, so that it describes the run that built the current results.
+## It is a target of the result files: written when a run rebuilds any of
+## them (after they are built), and only then. A run that rebuilds no result
+## file (results up to date, e.g. with another miR&moRe2 version or other
+## tools) leaves it as it is; if it is missing, such a run does not write it
+## and prints a note (the results come from an earlier run). A run that
+## stops with an error before the results are rebuilt leaves it as it is.
+## Not written by mirandmore -n, -q or -h; -c deletes it with results/.
+import SCons.Node
+
+def result_rebuilt(dependency, target, prev_ni, repo_node = None):
+    """Decider of the run-info file: a result file is changed if this run
+    rebuilt it (not compared with the previous run: with the default
+    decider, a missing run-info file or a change of this code would write
+    it for results built by an earlier run)"""
+    return dependency.get_state() == SCons.Node.executed
+
+def write_run_info(target, source, env):
+    path = target[0].abspath
+    if not any(node.get_state() == SCons.Node.executed for node in source):
+        if not os.path.exists(path):
+            print('NOTE: ' + str(target[0]) + ' not written: this run rebuilt no result file, '
+                  'the results come from an earlier run (mirandmore -c, then mirandmore, '
+                  'rebuilds them and writes it)')
+        return 0
+    print('Writing ' + str(target[0]))
+    info = parameters.make_run_info(run_parameters, run_parameter_sources,
+                                    reference.tool_versions(parameters.run_tools(env)),
+                                    VERSION)
+    reference.write_manifest(os.path.dirname(path), info, os.path.basename(path))
+    return 0
+
+result_files = [node for node in Flatten([summary_tables, results_gff, get_sequences,
+                                          processing_stats, collect_gene_counts])
+                if isinstance(node, SCons.Node.FS.Base)]   # (Command targets are Entry nodes)
+env_run_info = env.Clone()
+env_run_info.Decider(result_rebuilt)
+run_info = env_run_info.Command(os.path.join(results_dir, parameters.RUN_INFO_NAME),
+                                result_files, Action(write_run_info, None))
+## kept when the action does not rewrite it
+Precious(run_info)
