@@ -4,8 +4,9 @@
     python tests/test_units.py      (exit status 1 if any test fails)
     pytest tests/                   (same tests, if pytest is installed)
 
-Only Python is needed; test_filter_trimmed also needs HTSeq and
-test_run_parameters needs SCons: they are skipped without them.
+Only Python is needed; test_filter_trimmed also needs HTSeq, and
+test_run_parameters and test_run_info_parameters need SCons: they are
+skipped without them.
 
 The precursor tests use a 140-nt (extended) precursor folded as:
 flank 1-30, 5p arm 31-52 paired with the 3p arm 88-109, loop 53-87,
@@ -23,7 +24,8 @@ import rna
 from rna import PreAnnotation, PreExactResultSet
 from RNAMachine import rna_generator
 from reference import (make_manifest, write_manifest, read_manifest, compare,
-                       parse_tool_version, version_note, sha256_file,
+                       parse_tool_version, version_from_output, tool_versions,
+                       version_note, sha256_file,
                        hairpin_parameters, hairpin_files, HAIRPIN_FOLDER_FILES,
                        cleaned_folder, project_cleaned_ancestor, genome_index_files,
                        missing_files, MANIFEST_NAME, STAMP_NAME, LOCK_NAME)
@@ -430,6 +432,109 @@ def test_run_parameters():
         assert parameters.unknown_vars_py_names(os.path.join(d, 'none.py'), keys) == []
         assert parameters.vars_py_names(path) == {'GENOME', 'NO_ADAPTER'}
         assert parameters.vars_py_names(os.path.join(d, 'none.py')) == set()
+
+
+def test_version_from_output():
+    # the output of the version commands of reference._VERSION_COMMANDS
+    assert version_from_output('samtools 1.24\nUsing htslib 1.24\n') == '1.24'
+    assert version_from_output('5.2\n') == '5.2'
+    assert version_from_output('Rscript (R) version 4.5.3 (2026-03-11)\n', 'version') == '4.5.3'
+    banner = ('#####################################\n#                                   #\n'
+              '# miRDeep2.0.1.3                   #\n#                                   #\n'
+              '# last change: 08/11/2019           #\n')
+    assert version_from_output(banner, r'miRDeep\s*\d') == '2.0.1.3'
+    assert version_from_output('usage: fastx_clipper [-h]\nPart of FASTX Toolkit 0.0.14 by A. '
+                               'Gordon\n', 'FASTX Toolkit') == '0.0.14'
+    assert version_from_output('') == ''
+    assert version_from_output('no match here\n', 'FASTX Toolkit') == ''
+
+
+def test_tool_versions_missing_tool():
+    # a tool that is not on the PATH: an empty version
+    from unittest import mock
+    with tempfile.TemporaryDirectory() as d:
+        with mock.patch.dict(os.environ, {'PATH': d}):
+            assert tool_versions(['bowtie', 'miRDeep2']) == {'bowtie': '', 'miRDeep2': ''}
+
+
+def test_parameter_sources():
+    # command line (SCons ARGUMENTS) wins over vars.py, which wins over
+    # the default
+    import parameters
+    names = ['CPUS', 'MIN_COUNT', 'GENOME', 'SPECIES']
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, 'vars.py')
+        with open(path, 'w') as f:
+            f.write("CPUS = 8\nMIN_COUNT = 5\nhelper = 1\n")
+        assert parameters.parameter_sources(names, path, {'CPUS': '4', 'SPECIES': 'mmu'}) == \
+            {'CPUS': 'command line', 'MIN_COUNT': 'vars.py', 'GENOME': 'default',
+             'SPECIES': 'command line'}
+        assert parameters.parameter_sources(names, os.path.join(d, 'none.py'), {}) == \
+            dict((n, 'default') for n in names)
+
+
+def test_run_tools():
+    import parameters
+    env = {'NOADAPTER': False, 'TRIMMER': 'cutadapt', 'PREDICT_NOVEL_PREMIRS': False}
+    assert parameters.run_tools(env) == ['bowtie', 'samtools', 'bedtools', 'RNAfold', 'R', 'cutadapt']
+    env['TRIMMER'] = 'fastxtoolkit'
+    assert parameters.run_tools(env)[-1] == 'fastx_clipper'
+    env.update(NOADAPTER = True, PREDICT_NOVEL_PREMIRS = True)
+    assert parameters.run_tools(env) == ['bowtie', 'samtools', 'bedtools', 'RNAfold', 'R', 'miRDeep2']
+    import reference
+    assert all(t in reference._VERSION_COMMANDS for t in
+               parameters.run_tools({'NOADAPTER': False, 'TRIMMER': 'fastxtoolkit',
+                                     'PREDICT_NOVEL_PREMIRS': True}) + ['cutadapt'])
+
+
+def test_run_info_file():
+    # the keys and values that mnm2tools' read_run_info() reads
+    import parameters, json
+    info = parameters.make_run_info({'CPUS': 4, 'NOADAPTER': False, 'CHRM_PREFIX_TO_REMOVE': "''"},
+                                    {'CPUS': 'command line', 'NOADAPTER': 'default',
+                                     'CHRM_PREFIX_TO_REMOVE': 'vars.py'},
+                                    {'bowtie': '1.3.1', 'miRDeep2': ''}, '0.4.0',
+                                    created = '2026-12-11')
+    with tempfile.TemporaryDirectory() as d:
+        write_manifest(d, info, parameters.RUN_INFO_NAME)
+        assert os.listdir(d) == ['mirandmore_run.json']
+        text = open(os.path.join(d, 'mirandmore_run.json')).read()
+    assert json.loads(text) == {
+        'format': 1, 'kind': 'run', 'created': '2026-12-11', 'mirandmore_version': '0.4.0',
+        'parameters': {'CPUS': '4', 'NOADAPTER': 'False', 'CHRM_PREFIX_TO_REMOVE': "''"},
+        'parameter_sources': {'CPUS': 'command line', 'NOADAPTER': 'default',
+                              'CHRM_PREFIX_TO_REMOVE': 'vars.py'},
+        'tools': {'bowtie': '1.3.1', 'miRDeep2': ''}}
+    assert text.startswith('{\n  "created": "2026-12-11",\n') and text.endswith('}\n')
+    assert re.match(r'\d{4}-\d\d-\d\d$', parameters.make_run_info({}, {}, {}, 'x')['created'])
+
+
+def test_run_info_parameters():
+    # the parameter values and sources as main.py records them: every run
+    # parameter, from the SCons environment built from vars.py and ARGUMENTS
+    try:
+        from SCons.Variables import Variables
+        from SCons.Environment import Environment
+    except ImportError:
+        raise unittest.SkipTest('SCons is not installed')
+    import parameters
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, 'vars.py')
+        with open(path, 'w') as f:
+            f.write("CPUS = 8\nMIN_COUNT = 5\nPREDICT_NOVEL_PREMIRS = 'yes'\n")
+        arguments = {'CPUS': '4'}
+        v = Variables(path, arguments)
+        parameters.add_run_parameters(v)
+        env = Environment(variables = v, tools = [])
+        values = dict((k, str(env[k])) for k in v.keys())
+        sources = parameters.parameter_sources(v.keys(), path, arguments)
+    assert set(values) == set(sources) == set(v.keys()) and len(values) == 38
+    assert values['CPUS'] == '4' and sources['CPUS'] == 'command line'
+    assert values['MIN_COUNT'] == '5' and sources['MIN_COUNT'] == 'vars.py'
+    assert values['PREDICT_NOVEL_PREMIRS'] == 'True' and sources['PREDICT_NOVEL_PREMIRS'] == 'vars.py'
+    assert values['MULTIPLE_GENOMIC_HITS_THRESHOLD'] == '5'
+    assert values['CHRM_PREFIX_TO_REMOVE'] == "''" and values['NOADAPTER'] == 'False'
+    assert sources['NOADAPTER'] == 'default' and values['BOWTIE_GENOME_INDEX'] == ''
 
 
 def test_hairpin_parameters():

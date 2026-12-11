@@ -162,6 +162,29 @@ The 'results' directory will be generated after running miR&moRe2. In it you'll 
   - _read\_quality_stats/depth.csv_  table with the input raw read amount and number of reads passing adapter and min length filter
   - _read\_quality_stats/filter\_reports.txt_  report of other read filters
   - _read\_quality_stats/samplename\_fastqc.html_  HTML file to inspect each sample input read quality as obtained with [FASTQC][fastqc_link]  
+  - _mirandmore\_run.json_  the run-info file: the miR&moRe2 version, every parameter with its value and where it was set, and the versions of the tools the run used (see below)
+
+### The run-info file
+
+Every run writes `results/mirandmore_run.json`, for example:
+
+```json
+{
+  "created": "2026-12-11",
+  "format": 1,
+  "kind": "run",
+  "mirandmore_version": "0.5.0",
+  "parameter_sources": {"ADAPTER": "vars.py", "CPUS": "command line", "MIN_COUNT": "default", "...": "..."},
+  "parameters": {"ADAPTER": "TGGAATTCTCGGGTGCCAAGG", "CPUS": "4", "MIN_COUNT": "10", "...": "..."},
+  "tools": {"R": "4.5.3", "RNAfold": "2.8.0", "bedtools": "2.31.1", "bowtie": "1.3.1", "cutadapt": "5.2", "samtools": "1.24"}
+}
+```
+
+  - `parameters` lists every parameter of the "Parameters" section, as set (text, e.g. `"False"`; relative paths as written in `vars.py`; the default `CHRM_PREFIX_TO_REMOVE` is `"''"`).
+  - `parameter_sources` tells where each value comes from: `"command line"` (e.g. `mirandmore CPUS=4`, which wins over vars.py), `"vars.py"` or `"default"`.
+  - `tools` has the versions of bowtie, samtools, bedtools, RNAfold and R, of the trimmer (cutadapt, or fastx_clipper with `TRIMMER = 'fastxtoolkit'`; none with `NOADAPTER = True`) and of miRDeep2 with `PREDICT_NOVEL_PREMIRS = True`; `""` if a version cannot be read.
+
+The file is rewritten at every run that executes commands, before anything is built and also when the results are already up to date, so it describes the latest run (also one that stopped with an error). `mirandmore -n` (dry run), `mirandmore -h` and a run stopped by a parameter check do not write it; `mirandmore -c` deletes it with the results. The R package mnm2tools reads it into the results' metadata.
 
 Parameters
 ================

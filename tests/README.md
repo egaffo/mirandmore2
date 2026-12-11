@@ -55,7 +55,14 @@ Reference folders (`lib/reference.py`, `lib/parameters.py`, `src/sconstructs/mai
 - the run parameters (`HAIRPINS_DIR` follows `BOWTIE_GENOME_INDEX`), the files a hairpins folder provides to a run, and the detection of a folder inside a project folder that `mirandmore -c` deletes (`mirandmore_dbs/`, `samples/`, `results/`), also under another name of it (as on case-insensitive file systems), and inside such a folder of another project
 - the helpers shared by `main.py` and `build_reference.py` (vars.py check, `set -o pipefail`, version), which load without SCons; the build stamp, the files of a genome index folder, and the lock that allows one build per folder, and the check that no build started while a folder was found up to date
 
-There are 27 unit tests.
+Run-info file (`results/mirandmore_run.json`, `lib/parameters.py`):
+
+- where each parameter comes from (command line over `vars.py` over the
+  default), the values of every run parameter as `main.py` records them
+  (with SCons), the keys and values of the file, the tools a run uses, and
+  the versions read from the output of each tool (empty if not installed)
+
+There are 33 unit tests.
 
 ## End-to-end tests
 
@@ -79,14 +86,14 @@ the second one: both samples must report them as the same small RNA.
 
 | case | what it checks |
 |---|---|
-| `default` | the counts above |
+| `default` | the counts above; the run-info file (`results/mirandmore_run.json`): parameters from `vars.py` and defaults, tool versions; not rewritten by `-n`; rewritten by a rerun with nothing to build, with `MIN_COUNT=10` from the command line |
 | `common_srna_table` | with `MIN_MORNA_LEN = 19`, moR-A-3p is found in the first sample only: the second sample must be quantified on it too |
-| `novel_colliding` | novel precursor prediction with miRDeep2 (`PREDICT_NOVEL_PREMIRS = True`): an unannotated minus-strand hairpin must be reported with the mature on its 5p arm (chr2:40053-40074) and the sister miRNA. The sample names end with the same characters (`ctrl_rep1`, `trt_rep1`): the collapsed read names given to miRDeep2 must differ between samples |
-| `noadapter_nonmirnas` | reads without adapter (`NOADAPTER = True`), including too long, too short and empty reads, and the non-miRNA gene counts (`NON_MIRNAS = True`) with a GTF not sorted by chromosome that has an exon in two transcripts |
+| `novel_colliding` | novel precursor prediction with miRDeep2 (`PREDICT_NOVEL_PREMIRS = True`): an unannotated minus-strand hairpin must be reported with the mature on its 5p arm (chr2:40053-40074) and the sister miRNA. The sample names end with the same characters (`ctrl_rep1`, `trt_rep1`): the collapsed read names given to miRDeep2 must differ between samples. The run-info file has the miRDeep2 version |
+| `noadapter_nonmirnas` | reads without adapter (`NOADAPTER = True`), including too long, too short and empty reads, and the non-miRNA gene counts (`NON_MIRNAS = True`) with a GTF not sorted by chromosome that has an exon in two transcripts; no trimmer in the run-info file |
 | `nomature` | a precursor annotated without mature miRNAs, with reads |
 | `same_fastq_names` | samples `S1` and `XS1` with FASTQ files of the same name in different directories: the FastQC reports must be collected for their own sample |
 | `no_assigned_reads` | no small RNA passes `MIN_COUNT`: the pipeline ends without errors, with empty result tables listing both samples |
-| `failing_tool` | every read is filtered out, so bowtie fails: the pipeline must stop with an error |
+| `failing_tool` | every read is filtered out, so bowtie fails: the pipeline must stop with an error, after writing the run-info file |
 | `unknown_parameter` | a misspelled parameter in `vars.py` stops the pipeline |
 | `reference_build` | `build-genome-index` and `build-hairpins`: folders, manifests and the `vars.py` lines printed; a rerun is "up to date" and rebuilds nothing; other parameters, run parameters on the command line, an unsafe or missing `OUT`, an `OUT` inside `mirandmore_dbs/` or another project's `results/`, a non-empty folder not made by mirandmore, a folder without manifest and stamp, an unfinished build of other inputs, a locked folder (one build at a time), `-c`, `-i`, SCons options that move the build (`-C`, `-f`, `-u`, `-D`, `-Y` ..., also clustered as `-kC`; `-kj2` works), the repair of an index whose genome was renamed, a build that must write in a read-only folder, the subcommand after an option and an unset `GENOME` are refused; a read-only or locked complete folder is up to date; `-q` changes nothing; a missing `bwt.log` does not rebuild the index; `-h` shows no run defaults for the inputs; an unfinished build resumes; a build after a dry run runs; missing files are rebuilt and a run accepts the folder |
 | `reference_reuse` | a run with `BOWTIE_GENOME_INDEX` and `HAIRPINS_DIR` (relative paths) builds nothing in the project and gives the same result tables as a run that builds everything; `mirandmore -c` leaves the folders intact |

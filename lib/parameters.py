@@ -3,6 +3,7 @@ build_reference.py, the commands that build reference folders).
 
 SCons is imported only where it is needed, so that the module loads
 without it (the unit tests need Python only)."""
+import datetime
 import os
 
 
@@ -140,3 +141,50 @@ def read_version(home):
             return version_file.read().strip()
     except OSError:
         return 'unknown'
+
+
+## The run-info file that every run writes in results/ (see main.py)
+RUN_INFO_NAME = 'mirandmore_run.json'
+RUN_INFO_FORMAT = 1
+
+
+def parameter_sources(names, vars_py_path, arguments):
+    """{name: source} for the parameter `names`: 'command line' if set in
+    `arguments` (SCons ARGUMENTS, e.g. mirandmore CPUS=4; they win over
+    vars.py), else 'vars.py' if vars.py sets it, else 'default'."""
+    in_vars_py = vars_py_names(vars_py_path)
+    sources = {}
+    for name in names:
+        if name in arguments:
+            sources[name] = 'command line'
+        elif name in in_vars_py:
+            sources[name] = 'vars.py'
+        else:
+            sources[name] = 'default'
+    return sources
+
+
+def run_tools(env):
+    """The external tools (names known to reference.tool_versions) that a
+    run with the parameters `env` (a SCons environment or a dict) uses."""
+    tools = ['bowtie', 'samtools', 'bedtools', 'RNAfold', 'R']
+    if not env['NOADAPTER']:
+        tools.append('fastx_clipper' if env['TRIMMER'] == 'fastxtoolkit' else 'cutadapt')
+    if env['PREDICT_NOVEL_PREMIRS']:
+        tools.append('miRDeep2')
+    return tools
+
+
+def make_run_info(parameters, sources, tools, version, created=None):
+    """The content of the run-info file: `parameters` {name: value} (written
+    as str()), `sources` {name: source} (see parameter_sources()), `tools`
+    {tool: version}, `version` the miR&moRe2 version."""
+    return {
+        'format': RUN_INFO_FORMAT,
+        'kind': 'run',
+        'created': created or datetime.date.today().isoformat(),
+        'mirandmore_version': version,
+        'parameters': {k: str(v) for k, v in parameters.items()},
+        'parameter_sources': dict(sources),
+        'tools': dict(tools),
+    }

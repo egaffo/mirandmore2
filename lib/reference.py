@@ -22,10 +22,19 @@ STAMP_NAME = 'mirandmore_reference.building.json'
 LOCK_NAME = '.mirandmore_build.lock'
 FORMAT = 1
 
+## the command that prints the version of each tool, and a pattern that
+## picks the output line with the version (None: the first line)
 _VERSION_COMMANDS = {
-    'bowtie': ['bowtie', '--version'],
-    'bedtools': ['bedtools', '--version'],
-    'RNAfold': ['RNAfold', '--version'],
+    'bowtie': (['bowtie', '--version'], None),
+    'bedtools': (['bedtools', '--version'], None),
+    'RNAfold': (['RNAfold', '--version'], None),
+    'samtools': (['samtools', '--version'], None),
+    'cutadapt': (['cutadapt', '--version'], None),
+    'fastx_clipper': (['fastx_clipper', '-h'], r'FASTX Toolkit'),
+    'R': (['Rscript', '--version'], r'version'),
+    ## no option prints the version: without arguments, miRDeep2.pl prints
+    ## its usage after a banner '# miRDeep2.0.1.3' (and writes no files)
+    'miRDeep2': (['miRDeep2.pl'], r'miRDeep\s*\d'),
 }
 
 
@@ -43,15 +52,27 @@ def parse_tool_version(text):
     return m.group(1) if m else ''
 
 
+def version_from_output(text, line_pattern=None):
+    """The version in the output `text` of a version command: in its first
+    line, or in the first line that matches `line_pattern`; '' if none."""
+    lines = text.splitlines()
+    if line_pattern is not None:
+        lines = [line for line in lines if re.search(line_pattern, line)]
+    return parse_tool_version(lines[0]) if lines else ''
+
+
 def tool_versions(tools):
+    """{tool: version} for the tool names (keys of _VERSION_COMMANDS); ''
+    for a tool that is not installed or whose version cannot be read."""
     versions = {}
     for name in tools:
+        command, line_pattern = _VERSION_COMMANDS[name]
         try:
-            out = subprocess.run(_VERSION_COMMANDS[name], stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, universal_newlines=True).stdout
-            lines = out.splitlines()
-            versions[name] = parse_tool_version(lines[0]) if lines else ''
-        except OSError:
+            out = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL, universal_newlines=True,
+                                 errors='replace', timeout=60).stdout
+            versions[name] = version_from_output(out, line_pattern)
+        except (OSError, subprocess.TimeoutExpired):
             versions[name] = ''
     return versions
 

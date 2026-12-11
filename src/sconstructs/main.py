@@ -30,6 +30,13 @@ if unknown_args:
     print('ERROR: unknown parameter(s) in the command line: ' + ', '.join(unknown_args))
     Exit(1)
 
+## The parameters of the run as set (the default, vars.py or the command
+## line), before main.py changes some of them (e.g. relative paths made
+## absolute, the ADAPTER name replaced by its sequence): for the run-info
+## file results/mirandmore_run.json (see the end of this file)
+run_parameters = {name: env[name] for name in vars.keys()}
+run_parameter_sources = parameters.parameter_sources(vars.keys(), 'vars.py', ARGUMENTS)
+
 Help(vars.GenerateHelpText(env))
 ## mirandmore -h: print the parameters and stop here, before reading the
 ## project files (meta.csv, the genome), so that it works in any directory
@@ -632,3 +639,21 @@ processing_stats = SConscript(os.path.join(results_dir, 'processing_stats.py'),
 
 Clean('.', results_dir)
 Clean('.', samples_dir)
+
+## RUN-INFO FILE: results/mirandmore_run.json records the miR&moRe2
+## version, the parameters with where each was set and the versions of
+## the tools the run uses. Written here, after every check of this file has
+## passed and before SCons builds anything, at every run that executes
+## commands, also when the results are already up to date: it describes the
+## latest run, including one that stops with an error. Not written by
+## mirandmore -c (it is deleted with results/), -n and -q (SCons executes
+## nothing), or -h (stopped above).
+if not (cleaning or GetOption('no_exec') or GetOption('question')):
+    run_info_dir = Dir(results_dir).abspath
+    if not os.path.isdir(run_info_dir):
+        os.makedirs(run_info_dir)
+    reference.write_manifest(run_info_dir,
+                             parameters.make_run_info(run_parameters, run_parameter_sources,
+                                                      reference.tool_versions(parameters.run_tools(env)),
+                                                      VERSION),
+                             parameters.RUN_INFO_NAME)

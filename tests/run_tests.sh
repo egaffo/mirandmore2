@@ -97,6 +97,38 @@ check() {
     return $status
 }
 
+## check results/mirandmore_run.json of $P (the run-info file): the
+## version, every run parameter with a source, and the CHECKS (Python
+## expressions on the parsed file `r`) true; prints the failures
+check_run_info() {
+    launcher_env python - "$P/results/mirandmore_run.json" "$MIRANDMORE_HOME" "$@" <<'PYEOF'
+import json, sys, parameters
+from SCons.Variables import Variables
+path, home, checks = sys.argv[1], sys.argv[2], sys.argv[3:]
+try:
+    r = json.load(open(path))
+except (OSError, ValueError) as e:
+    sys.exit('cannot read %s: %s' % (path, e))
+v = Variables(None)
+parameters.add_run_parameters(v)
+checks = ["r['format'] == 1", "r['kind'] == 'run'",
+          "r['mirandmore_version'] == %r" % parameters.read_version(home),
+          "set(r['parameters']) == set(r['parameter_sources']) == %r" % set(v.keys()),
+          "set(r['parameter_sources'].values()) <= {'vars.py', 'command line', 'default'}",
+          "all(r['tools'][t] for t in ('bowtie', 'samtools', 'bedtools', 'RNAfold', 'R'))"] + checks
+failed = []
+for check in checks:
+    try:
+        ok = eval(check)
+    except Exception as e:
+        ok = False
+    if not ok:
+        failed.append(check)
+if failed:
+    sys.exit('results/mirandmore_run.json: not ' + '; not '.join(failed))
+PYEOF
+}
+
 ## Each case builds a project in $P, runs the pipeline and prints what it
 ## found; it returns 0 if the outcome is the expected one.
 
@@ -105,7 +137,25 @@ case_default() {
     ## minus strand; a 3' moR sequenced 2 nt shorter in one sample
     synth "$P" || return
     run_pipeline "$P" || pipeline_failed "$P" || return
-    check
+    local summary
+    summary=$(check) || { echo "$summary"; return 1; }
+    ## the run-info file: parameters from vars.py and defaults
+    check_run_info "r['parameters']['CPUS'] == '2'" "r['parameter_sources']['CPUS'] == 'vars.py'" \
+                   "r['parameters']['MIN_COUNT'] == '10'" "r['parameter_sources']['MIN_COUNT'] == 'default'" \
+                   "r['parameters']['CHRM_PREFIX_TO_REMOVE'] == \"''\"" \
+                   "r['tools']['cutadapt'] != ''" "'miRDeep2' not in r['tools']" || return
+    ## not rewritten by a dry run; rewritten by a run with nothing to build,
+    ## with the parameter of the command line (the default value, so that
+    ## no command changes)
+    cp "$P/results/mirandmore_run.json" "$P/run_info.copy"
+    run_pipeline "$P" "-n MIN_COUNT=10" || pipeline_failed "$P" || return
+    cmp -s "$P/results/mirandmore_run.json" "$P/run_info.copy" ||
+        { echo "mirandmore -n rewrote results/mirandmore_run.json"; return 1; }
+    run_pipeline "$P" "MIN_COUNT=10" || pipeline_failed "$P" || return
+    grep -q 'is up to date' "$P/run.log" || { echo "the rerun was not up to date, see $P/run.log"; return 1; }
+    check_run_info "r['parameters']['MIN_COUNT'] == '10'" "r['parameter_sources']['MIN_COUNT'] == 'command line'" \
+                   "r['parameter_sources']['CPUS'] == 'vars.py'" || return
+    echo "$summary; results/mirandmore_run.json as expected"
 }
 
 case_common_srna_table() {
@@ -138,6 +188,7 @@ case_novel_colliding() {
                  $9 ~ /Name=putative_new-miR-chr2_[0-9]+-5p;/ {found = 1}
                  END {exit !found}' "$P/results/mnm2_sRNA.gff3" ||
         { echo "novel mature not at chr2:40053-40074(-) in results/mnm2_sRNA.gff3"; return 1; }
+    check_run_info "r['parameters']['PREDICT_NOVEL_PREMIRS'] == 'True'" "r['tools']['miRDeep2'] != ''"
 }
 
 case_noadapter_nonmirnas() {
@@ -159,6 +210,8 @@ case_noadapter_nonmirnas() {
     awk -F ',' '$1 == "\"NOV1\"" {n++; if ($7 != 660 || $8 != 660) bad = 1}
                 END {exit !(n == 1 && !bad)}' "$P/results/non_mirna_gene_counts.csv" ||
         { echo "NOV1 not counted 660 times per sample in results/non_mirna_gene_counts.csv"; return 1; }
+    ## no adapter trimming: no trimmer in the run-info file
+    check_run_info "r['parameters']['NOADAPTER'] == 'True'" "'cutadapt' not in r['tools']" || return
     echo "$summary; filter report and NOV1 gene counts as expected"
 }
 
@@ -202,7 +255,9 @@ case_failing_tool() {
     run_pipeline "$P" && { echo "the pipeline did not stop with an error"; return 1; }
     grep -q 'scons: \*\*\* .*hairpin_alignments.* Error' "$P/run.log" ||
         { echo "the pipeline failed, but not on the alignments, see $P/run.log"; return 1; }
-    echo "stopped with an error, as expected"
+    ## the run-info file describes the run that failed
+    check_run_info "r['parameters']['MIN_LEN_FILTER'] == '40'" || return
+    echo "stopped with an error, as expected; run-info file written"
 }
 
 case_unknown_parameter() {
@@ -488,7 +543,8 @@ case_reference_reuse() {
     local before
     before=$(cd "$P/$refs" && folder_sums g hp)
     (cd "$P" && "$mnm" -c > clean.log 2>&1) || { echo "mirandmore -c failed, see $P/clean.log"; return 1; }
-    [ ! -e "$P/results/raw_data.txt" ] || { echo "mirandmore -c did not remove the results"; return 1; }
+    [ ! -e "$P/results/raw_data.txt" ] && [ ! -e "$P/results/mirandmore_run.json" ] ||
+        { echo "mirandmore -c did not remove the results"; return 1; }
     [ "$(cd "$P/$refs" && folder_sums g hp)" == "$before" ] ||
         { echo "mirandmore -c changed the reference folders, see $P/clean.log"; return 1; }
     echo "$summary; results identical to the run that builds everything; folders intact after -c ($(wc -l <<< "$before") files)"
@@ -551,7 +607,8 @@ case_reference_refused() {
     refused "format: folder 2, this miR&moRe2 1" "BOWTIE_GENOME_INDEX = 'refs/g_format/genome'" || return
     grep -qxF "ERROR: BOWTIE_GENOME_INDEX $P/refs/g_format/genome cannot be used:" "$P/run.log" ||
         { echo "unexpected error message:"; tail -n 5 "$P/run.log"; return 1; }
-    [ ! -e "$P/mirandmore_dbs" ] && [ ! -e "$P/samples" ] || { echo "a refused dry run built files"; return 1; }
+    [ ! -e "$P/mirandmore_dbs" ] && [ ! -e "$P/samples" ] && [ ! -e "$P/results" ] ||
+        { echo "a refused dry run built files"; return 1; }
     echo "refused $n mismatched folders"
 }
 
