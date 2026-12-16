@@ -1,6 +1,9 @@
 # miR&moRe2 news
 
-## v0.5.0 (unreleased)
+## v0.5.0 (2026-12-16)
+
+The counts are the same as with v0.4.0, and `vars.py` files of v0.4.0 work
+unchanged.
 
 - A run that builds the results writes the run-info file
   `results/mirandmore_run.json`: the miR&moRe2 version, the value of every
@@ -15,6 +18,11 @@
   the reference folder manifests and `mirandmore --version`; a release
   reports its version (e.g. `0.4.0`). Docker images record it in the file
   `GIT_DESCRIBE`.
+- Dependencies: GNU `grep` and `coreutils` are now listed (the pipeline uses
+  `grep -P` and `sort --parallel`, missing in minimal systems such as busybox
+  containers), and ViennaRNA must be 2.7 or later (conda could choose a 2018
+  build). The other tools of the Docker image have the same versions as in
+  v0.4.0.
 
 ## v0.4.0 (2026-12-10)
 
