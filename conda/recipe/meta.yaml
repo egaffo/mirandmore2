@@ -30,7 +30,7 @@ requirements:
     - bowtie 1.3.1
     - bedtools >=2.31
     - samtools
-    - viennarna
+    - viennarna >=2.7
     - fastqc
     - mirdeep2 2.0.1.3
     - r-base >=4.3
@@ -38,6 +38,9 @@ requirements:
     - r-plyr
     - r-getopt
     - r-optparse
+    # GNU versions needed (grep -P, sort --parallel): busybox lacks these options
+    - coreutils
+    - grep
 
 test:
   commands:
