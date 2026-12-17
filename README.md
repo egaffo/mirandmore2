@@ -191,7 +191,9 @@ A run that builds the results writes `results/mirandmore_run.json`, for example:
 
   - `mirandmore_version` is the release (e.g. `"0.4.0"`) for a release, or the `git describe` of the code for a git checkout or Docker image of an unreleased commit (e.g. `"0.4.0-3-geea6a83"`: 3 commits after v0.4.0; `-dirty` with uncommitted changes). `mirandmore --version` prints the same.
 
-The file describes the run that built the current results: it is written, after the result files, by a run that rebuilds any of them, and only then. A run that rebuilds no result file, for example a rerun with another miR&moRe2 version or other tool versions whose results are up to date, leaves it as it is; if the file is missing, such a run does not write it and prints a note (the results come from an earlier run: `mirandmore -c` and then `mirandmore` rebuild them and write it). A run that stops with an error before rebuilding the results also leaves it as it is. `mirandmore -n` (dry run) and `mirandmore -h` do not write it; `mirandmore -c` deletes it with the results. The R package mnm2tools reads it into the results' metadata.
+The file describes the run that built the current results: it is written, after the result files, by a run that rebuilds any of them, and only then. A run that rebuilds no result file, for example a rerun with another miR&moRe2 version or other tool versions whose results are up to date, leaves it as it is; if the file is missing, such a run does not write it and prints a note (the results come from an earlier run: `mirandmore -c` and then `mirandmore` rebuild them and write it). A run that stops with an error before rebuilding the results also leaves it as it is. `mirandmore -n` (dry run) and `mirandmore -h` do not write it; `mirandmore -c` deletes it with the results.
+
+The R package [mnm2tools](https://github.com/egaffo/mnm2tools) reads a project's results into SummarizedExperiment objects and puts the run-info file in their `metadata()`. Install it with `BiocManager::install("egaffo/mnm2tools")`.
 
 Parameters
 ================
