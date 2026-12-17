@@ -34,7 +34,12 @@ Then run `/path/to/mirandmore2/mirandmore` (see below) with the `mnm2` environme
 Docker and Apptainer/Singularity
 --------------------------------
 
-A container image with miR&moRe2 and all its dependencies can be built from this repository. See [docker/README.md](docker/README.md) for how to build it and run it with Docker or Apptainer/Singularity.
+A container image with miR&moRe2 and all its dependencies is on Docker Hub ([egaffo/mirandmore2](https://hub.docker.com/r/egaffo/mirandmore2)):
+
+    docker pull egaffo/mirandmore2:v0.5.0
+    apptainer build mirandmore2_v0.5.0.sif docker://egaffo/mirandmore2:v0.5.0    # or with Apptainer/Singularity
+
+It can also be built from this repository. See [docker/README.md](docker/README.md) for how to run it with Docker or Apptainer/Singularity, and how to build it.
 
 How to use
 ==========

@@ -18,6 +18,17 @@ The image contains:
 
 Nothing is compiled during the build. The deprecated `install_mnm2` is not used: the conda environment replaces the tools it downloads and compiles.
 
+## Ready-made image
+
+The image of each release is on Docker Hub as [`egaffo/mirandmore2`](https://hub.docker.com/r/egaffo/mirandmore2) (tags `vX.Y.Z`, and `latest` for the last release). To use it instead of building it, pull it and give it the local name used in the examples below:
+
+```bash
+docker pull egaffo/mirandmore2:v0.5.0
+docker tag egaffo/mirandmore2:v0.5.0 mirandmore2:v0.5.0
+```
+
+Then go to section 2.
+
 ## 1. Build the image
 
 Requirements: Docker 23 or later (BuildKit is the default builder; the script enables it in any case), internet access during the build (Docker Hub for the base image, the Debian mirrors and conda.anaconda.org), and a few GB of free disk space.
@@ -29,6 +40,8 @@ Requirements: Docker 23 or later (BuildKit is the default builder; the script en
    git checkout docker                  # or a release tag
    git status                           # no uncommitted changes
    ```
+
+   Untracked files of the checkout (local notes, data) are copied into the image unless `Dockerfile.dockerignore` lists them. For a release, build from a fresh clone of the tag, which has no local files: `git clone /path/to/mirandmore2 /tmp/mnm2 && git -C /tmp/mnm2 checkout vX.Y.Z`, then run the script of that clone with `-o /path/to/mirandmore2/docker/build`.
 
 2. Run the build script with a tag:
 
