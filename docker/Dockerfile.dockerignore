@@ -9,7 +9,7 @@ docker/build/
 conda/build/
 **/.sconsign*
 **/__pycache__/
-*.pyc
+**/*.pyc
 *.tar
 *.sif
 tests/out*/
