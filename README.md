@@ -199,82 +199,77 @@ The R package [mnm2tools](https://github.com/egaffo/mnm2tools) reads a project's
 Parameters
 ================
 
-The following variables can be set in the vars.py file  
+Set the parameters in the vars.py file of the project (e.g. `CPUS = '8'`) or on the command line (e.g. `mirandmore CPUS=8`, which wins over vars.py). `mirandmore -h` lists them with their defaults. Boolean parameters (NOADAPTER, PREDICT_NOVEL_PREMIRS, NON_MIRNAS) accept True/False, 'True'/'False', 'yes'/'no' or 1/0. A name that is not a parameter (e.g. a misspelled one) stops the run with an error.
 
-META: The metadata table file where you specify the project samples, conditions, etc..
-    default: meta.csv
+### Input and reference files
 
-CPUS: The number of cores to be used by multithreaded tools
-    default: 1
+| Parameter | Default | Description |
+|---|---|---|
+| META | `meta.csv` | The metadata table file where you specify the project samples, conditions, etc. (see "Specify the samples to analyze") |
+| GENOME | `hg38.fa` | Genome in FASTA |
+| GFF_FILE | `hsa.gff3` | The miRNA annotation file in GFF3 (miRBase) |
+| CHRM_PREFIX_TO_REMOVE | `''` | Pattern string to remove from annotation chromosomes. Needed if annotation and genome chromosome names differ (e.g. set 'chr' with Ensembl genomes). Set '' (or leave unset) if no changes needed |
+| BOWTIE_GENOME_INDEX | (empty) | The path and name of an already computed Bowtie genome index, in Bowtie 1 format (`.ebwt` files). Setting this parameter will skip the (long) generation of the index |
+| HAIRPINS_DIR | (empty) | A folder made by `mirandmore build-hairpins`, to use instead of building the miRNA annotation files in the project. Not with PREDICT_NOVEL_PREMIRS |
+| EXTENDED_N | `30` | Number of positions for extended hairpins at each end |
 
-ADAPTER: Read adapter to trim: the adapter sequence itself, or one of the names "classic" (TCGTATGCCGTCTTCTGCTTG), "truseq" (TGGAATTCTCGGGTGCCAAGG), "bmr" (TGGAATTCTCGGGTGCCAAGGAACTCCAGTCACCAG) or "vigneault" (AACGGGCTAATATTTATCGGTGGC). Only reads bearing the adapter will be kept to search the small RNAs.
-    default: truseq
+### Resources
 
-GENOME: genome in FASTA
-    default: hg38.fa
+| Parameter | Default | Description |
+|---|---|---|
+| CPUS | `1` | The number of cores to be used by multithreaded tools (see "Parallel tasks execution") |
 
-GFF_FILE: The miRNA annotation file in GFF3
-    default: hsa.gff3
+### Read trimming and filtering
 
-BOWTIE_GENOME_INDEX: The path and name of an already computed Bowtie genome index. Setting this parameter will skip the (long) generation of the index
-    default: 
+| Parameter | Default | Description |
+|---|---|---|
+| ADAPTER | `truseq` | Read adapter to trim: the adapter sequence itself, or one of the names "classic" (TCGTATGCCGTCTTCTGCTTG), "truseq" (TGGAATTCTCGGGTGCCAAGG), "bmr" (TGGAATTCTCGGGTGCCAAGGAACTCCAGTCACCAG) or "vigneault" (AACGGGCTAATATTTATCGGTGGC). Only reads bearing the adapter will be kept to search the small RNAs |
+| NOADAPTER | `False` | Set True if adapters were already trimmed in input reads. This will skip the adapter trimming step |
+| TRIMMER | `cutadapt` | The tool to use for trimming read adapter: cutadapt, or fastxtoolkit (FASTX-Toolkit, which must be installed separately: it is not a dependency of miR&moRe2) |
+| CUTADAPT_EXTRA_PARAMS | (empty) | Additional parameters to be passed to Cutadapt. For instance use '-u 3' for SMARTer small RNA-seq libraries |
+| QUALITY_ENCODING | `phred` | Quality encoding of the FASTQ files: `phred` (Phred+33, as in current Illumina files) or `solexa` (Phred+64, old Solexa/Illumina files) |
+| MIN_LEN_FILTER | `15` | Minimum length allowed for reads (after adapter trimming, if any). Shorter and empty reads are discarded, also when NOADAPTER is set |
+| MAX_LEN_FILTER | `30` | Maximum length allowed for reads |
+| MEAN_QUAL_FILTER | `30` | Minimum mean Phred read quality (mean across all base qualities of the read) |
 
-HAIRPINS_DIR: A folder made by mirandmore build-hairpins, to use instead of building the miRNA annotation files in the project. Not with PREDICT_NOVEL_PREMIRS
-    default: 
+### Alignment and small RNA assignment
 
-PREDICT_NOVEL_PREMIRS: Whether to enable novel precursor prediction with miRDeep2
-    default: False
+| Parameter | Default | Description |
+|---|---|---|
+| MULTIPLE_GENOMIC_HITS_THRESHOLD | `5` | Multiple genomic hits threshold |
+| MIN_COUNT | `10` | Minimum number of unique reads |
+| ALLOWED_OVERHANG | `3` | The number of bases allowed to overhang the small RNA coordinates, either at 3' and 5'. This parameter controls the isoform length assigned to each small RNA. For instance, if miR-xx-3p starts at base 10 and ends at base 30 on its precursor, reads aligned from base 7 and/or aligned up to base 33 will be accounted, by default, as miR-xx-3p isomiRs. Conversely, reads aligned before base 7 and/or after base 33 will not increase miR-xx-3p read count |
+| MIN_MORNA_LEN | `18` | Minimum length for moRNAs (moRNAs of exactly this length are kept) |
+| MORFILTER | `conservative` | Whether to account (permissive) or not (conservative) sequences that align also to miRNAs to estimate moRNA expression. Default is to account sequences aligned only to moRNAs to prevent miRNA sequences to increase moRNA read count |
+| NEW_RNA_OBJECT_THRESHOLD | `4` | Reads aligned to a precursor are grouped into candidate small RNAs: a read that starts more than this many positions from the start of the current group, and ends more than this many positions after its end, starts a new group |
+| SISTER_MATCHES_THRESHOLD | `14` | A small RNA not in the annotation is named as the sister miRNA (the other arm) of an annotated mature miRNA when at least this many of its positions pair with the mature miRNA in the RNAfold structure of the precursor |
 
-MRD_SCORE_THRESHOLD: score threshold for miRDeep2 precursors
-    default: 50
-    
-MAX_LEN_FILTER: maximum length allowed for reads
-    default: 30
+### Novel precursor prediction
 
-MIN_LEN_FILTER: minimum length allowed for reads (after adapter trimming, if any). Shorter and empty reads are discarded, also when NOADAPTER is set
-    default: 15
+| Parameter | Default | Description |
+|---|---|---|
+| PREDICT_NOVEL_PREMIRS | `False` | Whether to enable novel precursor prediction with miRDeep2 |
+| MRD_SCORE_THRESHOLD | `50` | Score threshold for miRDeep2 precursors |
 
-MEAN_QUAL_FILTER: mean Phred read quality. Mean across all base qualities of the read.
-    default: 30
+### Reads not aligned to miRNA precursors (experimental)
 
-MIN_COUNT: minimum number of unique reads
-    default: 10
+| Parameter | Default | Description |
+|---|---|---|
+| NON_MIRNAS | `False` | (Experimental) Enable characterization of reads not aligned to miRNA precursors |
+| GENE_ANNOTATION | (empty) | (Experimental) Gene annotation GTF file to characterize non-miRNA reads. Leave empty to only map length discarded reads |
+| NM_BOWTIE_PARAMS | `-n 0 -l 26 -e 70 --best --strata -k 5 -m 5 --mm` | (Experimental) Parameters to be passed to Bowtie to align non-miRNA reads |
 
-NOADAPTER: Set True if adapters were already trimmed in input reads. This will skip adapter trimming step. Boolean parameters (NOADAPTER, PREDICT_NOVEL_PREMIRS, NON_MIRNAS) accept True/False, 'True'/'False', 'yes'/'no' or 1/0
-    default: False
+### Parameters with no effect
 
-CHRM_PREFIX_TO_REMOVE: Pattern string to remove from annotation chromosomes. Needed if annotation and genome chromosome names differ (e.g. set 'chr' with Ensembl genomes). Set '' (or leave unset) if no changes needed.
-    default: ''
+These are accepted (and listed by `mirandmore -h` and in the run-info file) but do not change the results: leave them unset.
 
-MULTIPLE_GENOMIC_HITS_THRESHOLD: multiple genomic hits threshold
-    default: 5
-
-TRIMMER: The tool to use for trimming read adapter: cutadapt, or fastxtoolkit (FASTX-Toolkit, which must be installed separately: it is not a dependency of miR&moRe2)
-    default: cutadapt
-
-CUTADAPT_EXTRA_PARAMS: additional parameters to be passed to Cutadapt. For instance use '-u 3' for SMARTER small RNA-seq library.
-    default: 
-
-MIN_MORNA_LEN: minimum length for moRNAs (moRNAs of exactly this length are kept)
-    default: 18
-
-EXTENDED_N: Number of positions for extended hairpins at each end
-    default: 30
-
-MORFILTER: Whether to account (permissive) or not (conservative) sequences that align also to miRNAs to estimate moRNA expression. Default is to account sequences aligned only to moRNAs to prevent miRNA sequences to increase moRNA read count.   
-    default: conservative
-
-ALLOWED_OVERHANG: The number of bases allowed to overhang the small RNA coordinates, either at 3' and 5'. This parameter controls the isoform length assigned to each small RNA. For instance, if miR-xx-3p starts at base 10 and ends at base 30 on its precursor, reads aligned from base 7 and/or aligned up to base 33 will be accounted, by default, as miR-xx-3p isomiRs. Conversely, reads aligned before base 7 and/or after base 33 will not increase miR-xx-3p read count.  
-    default: 3
-
-NON_MIRNAS: (Experimental) Enable characterization of reads not aligned to miRNA precursors
-    default: False
-
-GENE_ANNOTATION: (Experimental) Gene annotation GTF file to characterize non-miRNA reads. Leave empty to only map length discarded reads
-    default: 
-
-NM_BOWTIE_PARAMS: (Experimental) Parameters to be passed to Bowtie to align non-miRNA reads.
-    default: -n 0 -l 26 -e 70 --best --strata -k 5 -m 5 --mm
+| Parameter | Default | Why |
+|---|---|---|
+| SPECIES | `hsa` | Not used by the analysis (the species is given by GFF_FILE and GENOME) |
+| PRECURSORS_FASTA | `hairpins.fa.gz` | Not used: the precursor sequences are extracted from GENOME with the GFF_FILE coordinates (with PREDICT_NOVEL_PREMIRS, the novel precursors are added) |
+| ALLOWED_OVERHANG_MORNA | `3` | Not used |
+| SISTER_OVERHANG_LEN | `3` | Not used in the sister miRNA decision (see SISTER_MATCHES_THRESHOLD) |
+| EXACT, SHORTER_OR_LONGER, MIS_1, MIS_2, FIVE_PRIME, THREE_PRIME | `0`, `1`, `2`, `3`, `5`, `6` | Internal codes of the alignment types; the code uses its own fixed values |
 
 Citation
 ========
