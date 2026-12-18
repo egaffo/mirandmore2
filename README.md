@@ -1,4 +1,4 @@
-MiR&moRe2
+miR&moRe2
 =========
 
 A bioinformatics software pipeline to characterize microRNA and microRNA-offset RNAs from RNA-seq data
@@ -6,7 +6,7 @@ A bioinformatics software pipeline to characterize microRNA and microRNA-offset 
 Installation
 ============
 
-MiR&moRe2 runs on Linux (x86-64). All its dependencies (Python 3, R, Perl, Java, Bowtie, ViennaRNA, miRDeep2, ...) are installed with [conda][conda_link] (or mamba/micromamba) from the conda-forge and bioconda channels. Nothing needs to be compiled.
+miR&moRe2 runs on Linux (x86-64). All its dependencies (Python 3, R, Perl, Java, Bowtie, ViennaRNA, miRDeep2, ...) are installed with [conda][conda_link] (or mamba/micromamba) from the conda-forge and bioconda channels. Nothing needs to be compiled.
 
 From bioconda
 -------------
@@ -52,7 +52,7 @@ Prepare your project directory and files by downloading:
 Specify the samples to analyze
 ------------------------------
 
-A semicolon separated values file must be created to declare the sample names and the relative FASTQ read files. It must contain 2 colons named 'sample' and 'file'. An optional column 'condition' can be included. Write one row for each sample.  
+A semicolon separated values file must be created to declare the sample names and the relative FASTQ read files. It must contain 2 columns named 'sample' and 'file'. An optional column 'condition' can be included. Write one row for each sample.  
 Example 'meta.csv':
 
     sample;file;condition  
@@ -63,7 +63,7 @@ Example 'meta.csv':
 Specify and save project parameters
 -----------------------------------
 
-Write a 'vars.py' file, which must be located in the project directory (i.e. the directory in which you will run miR&moRe). In it you have to declare parameters of non default values, as Python variables.
+Write a 'vars.py' file, which must be located in the project directory (i.e. the directory in which you will run miR&moRe2). In it you have to declare parameters of non default values, as Python variables.
 Example 'vars.py': 
 
     CPUS = '8'  
@@ -75,12 +75,12 @@ Example 'vars.py':
 Run the analysis
 ----------------
 
-In you project directory then you'll have two files:
+In your project directory then you'll have two files:
     
     vars.py
     meta.csv
 
-Enter your project directory and execute miR&moRe (`mirandmore` if installed from bioconda)
+Enter your project directory and execute miR&moRe2 (`mirandmore` if installed from bioconda)
 
     cd myprj
     /path/to/mirandmore2/mirandmore
@@ -94,10 +94,11 @@ Speed up your analysis
 Use a precompiled genome index
 ------------------------------
 
-MiR&moRe2 automatically builds the genome index for Bowtie when only the FASTA genome is given. Building the index will take hours, but you can skip this step by providing a previously built index. 
-For instance, you can download pre-built Bowtie indexes from the [Bowtie website][bowtie_index_link]. Then you'll have to set the BOWTIE_GENOME_INDEX parameter in the vars.py file. For instance:
+miR&moRe2 automatically builds the genome index for Bowtie when only the FASTA genome is given. Building the index will take hours, but you can skip this step by providing a previously built index: set the BOWTIE_GENOME_INDEX parameter in the vars.py file to the path and name of the index (the index files without their `.1.ebwt`, `.2.ebwt`, ... endings). For instance:
 
-    BOWTIE_GENOME_INDEX = '/home/enrico/annotation/indexes/GCA_000001405.15_GRCh38_no_alt_analysis_set'
+    BOWTIE_GENOME_INDEX = '/refs/indexes/GCA_000001405.15_GRCh38_no_alt_analysis_set'
+
+The index must be in Bowtie 1 format (`.ebwt` files), as built by `bowtie-build` or by `mirandmore build-genome-index` (see below). Indexes in Bowtie 2 format (`.bt2` files), such as those now offered on the Bowtie website, are not supported.
 
 N.B: set the reference genome parameter with the FASTA sequence used to build the genome index.      
 
@@ -153,7 +154,7 @@ To speed up your analysis, you can tell miR&moRe2 to run multiple tasks in paral
 
     /path/to/mirandmore2/mirandmore -j 2
     
-__Caveat:__ many tasks of miR&moRe2 use multiprocess computing. When setting the parallel task option you may have these tasks running at the same time and you'll have to balance the CPUS parameter and the -j option in order not to overload your machine. For instance, if you want each parallel task to use 8 cores, then you'll set CPU = '8' in the vars.py file, and if you want 4 tasks to run in parallel you'll set '-j 4' when _calling mirandmore_. In this case you'll need 32 cores in your machine as it may happen that all 4 tasks using 8 cores each will run in parallel.
+__Caveat:__ many tasks of miR&moRe2 use multiprocess computing. When setting the parallel task option you may have these tasks running at the same time and you'll have to balance the CPUS parameter and the -j option in order not to overload your machine. For instance, if you want each parallel task to use 8 cores, then you'll set CPUS = '8' in the vars.py file, and if you want 4 tasks to run in parallel you'll set '-j 4' when _calling mirandmore_. In this case you'll need 32 cores in your machine as it may happen that all 4 tasks using 8 cores each will run in parallel.
 
 Output
 ==================
@@ -163,7 +164,7 @@ The 'results' directory will be generated after running miR&moRe2. In it you'll 
   - _raw\_data.txt_ table with mature small RNA read count (rows) in each sample (columns)  
   - _raw_variants.txt_  table with small RNA isoform read count (rows) in each sample (columns), with sequence, position in the extended precursor and type of isoform
   - _mnm2\_sRNA.gff3_  genome annotation of the detected small RNAs
-  - _mnm2\_sRNA.sequences_  sequences of the detected small RNAs in tabulat format
+  - _mnm2\_sRNA.sequences_  sequences of the detected small RNAs in tabular format
   - _read\_quality_stats/depth.csv_  table with the input raw read amount and number of reads passing adapter and min length filter
   - _read\_quality_stats/filter\_reports.txt_  report of other read filters
   - _read\_quality_stats/samplename\_fastqc.html_  HTML file to inspect each sample input read quality as obtained with [FASTQC][fastqc_link]  
@@ -200,14 +201,14 @@ Parameters
 
 The following variables can be set in the vars.py file  
 
-META: 'The metadata table file where you specify the project samples, conditions, etc..
+META: The metadata table file where you specify the project samples, conditions, etc..
     default: meta.csv
 
 CPUS: The number of cores to be used by multithreaded tools
     default: 1
 
-ADAPTER: Read adapter to trim. The adapter sequence itself. Only reads bearing the adapter will be kept to search the small RNAs.
-    default: TGGAATTCTCGGGTGCCAAGG
+ADAPTER: Read adapter to trim: the adapter sequence itself, or one of the names "classic" (TCGTATGCCGTCTTCTGCTTG), "truseq" (TGGAATTCTCGGGTGCCAAGG), "bmr" (TGGAATTCTCGGGTGCCAAGGAACTCCAGTCACCAG) or "vigneault" (AACGGGCTAATATTTATCGGTGGC). Only reads bearing the adapter will be kept to search the small RNAs.
+    default: truseq
 
 GENOME: genome in FASTA
     default: hg38.fa
@@ -221,7 +222,7 @@ BOWTIE_GENOME_INDEX: The path and name of an already computed Bowtie genome inde
 HAIRPINS_DIR: A folder made by mirandmore build-hairpins, to use instead of building the miRNA annotation files in the project. Not with PREDICT_NOVEL_PREMIRS
     default: 
 
-PREDICT_NOVEL_PREMIRS: Wether to enable novel precursor prediction with miRDeep2
+PREDICT_NOVEL_PREMIRS: Whether to enable novel precursor prediction with miRDeep2
     default: False
 
 MRD_SCORE_THRESHOLD: score threshold for miRDeep2 precursors
@@ -287,12 +288,12 @@ License
 
 Copyright (C) 2020, 2026  Enrico Gaffo
 
-MiR&moRe2 is free software: you can redistribute it and/or modify it under the
+miR&moRe2 is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later
 version.
 
-MiR&moRe2 is distributed in the hope that it will be useful, but WITHOUT ANY
+miR&moRe2 is distributed in the hope that it will be useful, but WITHOUT ANY
 WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
 PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
@@ -302,8 +303,6 @@ miR&moRe2, in the [LICENSE](LICENSE) file. If not, see
 
 Contact: Enrico Gaffo <enrico.gaffo@unipd.it>, <https://compgen.bio.unipd.it>
 
-[mnm_link]: https://github.com/egaffo/mirandmore2
 [conda_link]: https://docs.conda.io/
-[mirbase_link]: ftp://mirbase.org/pub/mirbase/CURRENT/genomes/
-[bowtie_index_link]: ftp://ftp.ccb.jhu.edu/pub/data/bowtie_indexes/
+[mirbase_link]: https://mirbase.org/download/
 [fastqc_link]: https://www.bioinformatics.babraham.ac.uk/projects/fastqc/

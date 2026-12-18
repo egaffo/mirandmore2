@@ -13,7 +13,7 @@ def add_run_parameters(vars):
     from SCons.Script import BoolVariable
 
     vars.Add('META', 
-            ''''The metadata table file where you specify the project samples, conditions, etc..''', 
+            '''The metadata table file where you specify the project samples, conditions, etc..''', 
             'meta.csv')
     vars.Add('CPUS','The number of cores to be used by multithreaded tools','1')
     vars.Add('ADAPTER','Read adapter to trim. Either "classic", "truseq", "bmr", "vigneault", or '\
@@ -68,7 +68,7 @@ def add_run_parameters(vars):
              'Not with PREDICT_NOVEL_PREMIRS', '')
 
     ## workflow logic
-    vars.Add(BoolVariable('PREDICT_NOVEL_PREMIRS', 'Wether to enable novel precursor prediction', False))
+    vars.Add(BoolVariable('PREDICT_NOVEL_PREMIRS', 'Whether to enable novel precursor prediction', False))
 
     vars.Add('GENE_ANNOTATION', 'Gene annotation GTF file to characterize '\
              'non-miRNA reads. Leave empty to only map length discarded reads', '')
